@@ -23,6 +23,14 @@ type BudgetScope struct {
 // NarrowBudget starts a scope at the current external call. Zero leaves that
 // limit alone. All work still counts against the enclosing budgets.
 func (c *VM) NarrowBudget(steps uint64, duration time.Duration) *BudgetScope {
+	var deadline time.Time
+	if duration > 0 {
+		deadline = time.Now().Add(duration)
+	}
+	return c.narrowBudget(steps, deadline)
+}
+
+func (c *VM) narrowBudget(steps uint64, deadline time.Time) *BudgetScope {
 	b := c.budget
 	s := &BudgetScope{owner: b, parent: b.scope, previous: b.ctx}
 	// Specialized external calls can run between meter checkpoints.
@@ -34,8 +42,8 @@ func (c *VM) NarrowBudget(steps uint64, duration time.Duration) *BudgetScope {
 	if s.parent != nil {
 		s.floor = max(s.floor, s.parent.floor)
 	}
-	if duration > 0 {
-		b.ctx, s.cancel = context.WithTimeout(b.ctx, duration)
+	if !deadline.IsZero() {
+		b.ctx, s.cancel = context.WithDeadline(b.ctx, deadline)
 		b.canCancel = true
 	}
 	b.scope = s
@@ -107,11 +115,16 @@ func deadlineErr(ctx context.Context) error {
 // NarrowCPUBudget starts an adjustable time scope. Enclosing limits still apply.
 // Memory is charged to the invocation, including across transaction scopes.
 func (c *VM) NarrowCPUBudget(soft, hard time.Duration) *BudgetScope {
+	return c.NarrowCPUBudgetFrom(time.Now(), soft, hard)
+}
+
+// NarrowCPUBudgetFrom counts elapsed time from acquisition of a host resource.
+func (c *VM) NarrowCPUBudgetFrom(start time.Time, soft, hard time.Duration) *BudgetScope {
 	if soft <= 0 || hard < soft {
 		panic("invalid CPU budgets")
 	}
-	s := c.NarrowBudget(0, hard)
-	s.started, s.duration, s.hardDuration = time.Now(), soft, hard
+	s := c.narrowBudget(0, start.Add(hard))
+	s.started, s.duration, s.hardDuration = start, soft, hard
 	return s
 }
 

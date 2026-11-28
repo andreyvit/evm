@@ -122,3 +122,24 @@ func TestAdjustableBudgets(t *testing.T) {
 		})
 	}
 }
+
+func TestRunScopeCountsAgeBeforeGuestEntry(t *testing.T) {
+	m, err := evmcompiler.Compile("run.go", "func Main() int {return 42}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := evm.Link(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detached := false
+	ctx := evm.WithRunScope(t.Context(), func(vm *evm.VM) func() {
+		vm.NarrowCPUBudgetFrom(time.Now().Add(-time.Minute), time.Second, time.Hour)
+		return func() { detached = true }
+	})
+	out := []values.Value{values.Int(-1)}
+	err = evmtest.New(p).Run(ctx, "Main", nil, out)
+	if !errors.Is(err, context.DeadlineExceeded) || !detached || out[0].AsInt() != -1 {
+		t.Fatalf("run returned %v, cleanup %v, result %v", err, detached, out)
+	}
+}

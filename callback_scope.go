@@ -78,7 +78,13 @@ func (vm *VM) enterNativeCall() func() {
 // unlimited, matching VM.SetBudget; pass program.DefaultLimits() to reuse the
 // program's default policy).
 func (vm *VM) OpenCallbackScope(limits Limits) (*CallbackScope, error) {
-	if vm.baseContext == nil {
+	return vm.OpenCallbackScopeContext(vm.baseContext, limits)
+}
+
+// OpenCallbackScopeContext selects the context for later calls on fresh VMs.
+// Calls within an active native binding still use that binding's VM.
+func (vm *VM) OpenCallbackScopeContext(ctx context.Context, limits Limits) (*CallbackScope, error) {
+	if ctx == nil || vm.baseContext == nil {
 		return nil, ErrInvalidState
 	}
 	if vm.running {
@@ -96,7 +102,7 @@ func (vm *VM) OpenCallbackScope(limits Limits) (*CallbackScope, error) {
 		return nil, ErrCallbackScopeOpen
 	}
 	scope.open = true
-	scope.program, scope.ctx, scope.limits = vm.program, vm.baseContext, limits
+	scope.program, scope.ctx, scope.limits = vm.program, ctx, limits
 	return scope, nil
 }
 

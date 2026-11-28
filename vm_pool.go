@@ -163,6 +163,14 @@ func (vm *VM) Release() {
 	vmPool.Put(vm)
 }
 
+type runScopeKey struct{}
+
+// WithRunScope installs a host scope for each top-level Run, including later
+// calls through exported callbacks. Nested guest calls share the active scope.
+func WithRunScope(ctx context.Context, enter func(*VM) func()) context.Context {
+	return context.WithValue(ctx, runScopeKey{}, enter)
+}
+
 // Run calls a resolved function. Slots hold the arguments followed by room for its results.
 func (vm *VM) Run(fn Callable, slots []values.Value) error {
 	if fn.callTarget == nil {
@@ -208,5 +216,8 @@ func (vm *VM) Run(fn Callable, slots []values.Value) error {
 		vm.globals = vm.globals[:0]
 		vm.running = false
 	}()
+	if enter, ok := vm.baseContext.Value(runScopeKey{}).(func(*VM) func()); ok {
+		defer enter(vm)()
+	}
 	return vm.runBody(fn.index, fn.guestValue(), slots[:n], slots[n:], b)
 }

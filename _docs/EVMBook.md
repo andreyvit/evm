@@ -4762,7 +4762,7 @@ A few subtle properties of the meters:
   (like hashing a huge map key), and right before copying results out. A batch
   deadline covers work between calls too.
 - **Narrowing inside a call:** A host function opening a database transaction
-  can call `section := vm.NarrowBudget(100_000, 50*time.Millisecond)` and later
+  can pass its absolute deadline to `section := vm.NarrowBudget(100_000, deadline)` and later
   `section.End(vm)` *before* committing. Nested sections inherit the tightest
   floor and deadline (scoped step caps can overshoot by at most two 256-step
   polling intervals while the outer limit stays exact). Host I/O must still

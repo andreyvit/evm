@@ -20,17 +20,10 @@ type BudgetScope struct {
 	duration, hardDuration time.Duration
 }
 
-// NarrowBudget starts a scope at the current external call. Zero leaves that
-// limit alone. All work still counts against the enclosing budgets.
-func (c *VM) NarrowBudget(steps uint64, duration time.Duration) *BudgetScope {
-	var deadline time.Time
-	if duration > 0 {
-		deadline = time.Now().Add(duration)
-	}
-	return c.narrowBudget(steps, deadline)
-}
-
-func (c *VM) narrowBudget(steps uint64, deadline time.Time) *BudgetScope {
+// NarrowBudget limits steps and wall time until the absolute deadline.
+// A zero step count or zero deadline leaves that limit unchanged.
+// All work still counts against the enclosing budgets.
+func (c *VM) NarrowBudget(steps uint64, deadline time.Time) *BudgetScope {
 	b := c.budget
 	s := &BudgetScope{owner: b, parent: b.scope, previous: b.ctx}
 	// Specialized external calls can run between meter checkpoints.
@@ -123,7 +116,7 @@ func (c *VM) NarrowCPUBudgetFrom(start time.Time, soft, hard time.Duration) *Bud
 	if soft <= 0 || hard < soft {
 		panic("invalid CPU budgets")
 	}
-	s := c.narrowBudget(0, start.Add(hard))
+	s := c.NarrowBudget(0, start.Add(hard))
 	s.started, s.duration, s.hardDuration = start, soft, hard
 	return s
 }

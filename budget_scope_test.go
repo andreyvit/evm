@@ -23,6 +23,7 @@ func TestWallAndSectionBudgets(t *testing.T) {
 	}{
 		{"run deadline", "for {}", 1 << 48, 0, 5 * time.Millisecond, 0, false, context.DeadlineExceeded},
 		{"section deadline", "host.Open(); for {}", 1 << 48, 0, 0, 5 * time.Millisecond, false, context.DeadlineExceeded},
+		{"expired section deadline", "host.Open(); return 42", 50000, 0, 0, -time.Second, false, context.DeadlineExceeded},
 		{"section steps", "host.Open(); for {}", 1 << 48, 37, 0, 0, false, evm.ErrSteps},
 		{"external crosses deadline", "host.Open(); host.Wait(); host.End()", 50000, 0, 0, 10 * time.Millisecond, true, context.DeadlineExceeded},
 		{"return restores parent", "host.Open(); host.End(); host.Wait(); for i:=0;i<1000;i++ { sum+=i }", 100000, 10, 0, 10 * time.Millisecond, true, nil},
@@ -38,7 +39,11 @@ func TestWallAndSectionBudgets(t *testing.T) {
 					if len(stack) > 0 {
 						n = 1 << 40
 					}
-					stack = append(stack, c.NarrowBudget(n, tc.section))
+					var deadline time.Time
+					if tc.section != 0 {
+						deadline = time.Now().Add(tc.section)
+					}
+					stack = append(stack, c.NarrowBudget(n, deadline))
 					return nil
 				}},
 				{Name: "End", Call: func(c *evm.VM) error {

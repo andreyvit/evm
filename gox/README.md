@@ -1,5 +1,7 @@
 # GoX
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm/gox.svg)](https://pkg.go.dev/github.com/andreyvit/evm/gox)
+
 **Typed HTML templates written in real Go.** Write ordinary Go functions with
 variables, loops, branches, and closures, and drop HTML markup right where you
 want output. Components are just functions, their inputs are type-checked at

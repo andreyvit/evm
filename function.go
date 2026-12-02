@@ -44,10 +44,13 @@ func (p *Program) native(index uint32) *linkedNative {
 	return &p.natives[index]
 }
 
+// CaptureSlot identifies a typed register captured by a guest function.
 type CaptureSlot struct {
 	Type *values.Type
 	Slot uint16
 }
+
+// Closure describes which function to bind and which operands to capture.
 type Closure struct {
 	Function uint32
 	Captures []Operand

@@ -45,6 +45,8 @@ func Encode(dst []byte, value reflect.Value) []byte {
 	return v
 }
 
+// TryEncode appends the MessagePack representation of value to dst and returns encoding
+// failures as errors.
 func TryEncode(dst []byte, value reflect.Value) ([]byte, error) {
 	state := msgpackEncoderPool.Get().(*msgpackEncoderState)
 	state.buffer.Buf = dst
@@ -65,6 +67,7 @@ func Decode(src []byte, value reflect.Value) {
 	}
 }
 
+// TryDecode decodes into the native destination and returns decoding failures as errors.
 func TryDecode(src []byte, value reflect.Value) error {
 	state := msgpackDecoderPool.Get().(*msgpackDecoderState)
 	state.reader.Reset(src)

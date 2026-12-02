@@ -27,6 +27,8 @@ func StandardLibraryPaths() []string {
 	return []string{"errors", "evmruntime", "evmruntime/log", "fmt", "log", "math", "strconv", "strings"}
 }
 
+// StandardLibrarySource returns the guest declarations for a built-in import path and
+// reports whether it exists.
 func StandardLibrarySource(path string) (string, bool) {
 	if path == "evmruntime" {
 		primitive, _ := standardSources.ReadFile("_stdlib/evmruntime.go")

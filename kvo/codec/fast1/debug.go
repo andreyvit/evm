@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// Dump formats a Fast1 map and its nested values for inspection.
 func Dump(m AnyFast1Map) string {
 	var buf strings.Builder
 	var fc kvo.FmtContext

@@ -22,7 +22,9 @@ type BudgetScope struct {
 
 // NarrowBudget limits steps and wall time until the absolute deadline.
 // A zero step count or zero deadline leaves that limit unchanged.
-// All work still counts against the enclosing budgets.
+// All work still counts against the enclosing budgets. Use [BudgetScope.End]
+// to leave the scope early. A top-level call releases open scopes when guest
+// execution ends.
 func (c *VM) NarrowBudget(steps uint64, deadline time.Time) *BudgetScope {
 	b := c.budget
 	s := &BudgetScope{owner: b, parent: b.scope, previous: b.ctx}

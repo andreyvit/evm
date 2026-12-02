@@ -18,6 +18,9 @@ type BorrowSource struct {
 	Domain         string
 	ScopeParameter int
 }
+
+// ScopeEnd identifies a borrow domain invalidated by a native call. ScopeParameter follows
+// [BorrowSource].
 type ScopeEnd struct {
 	Domain         string
 	ScopeParameter int
@@ -45,6 +48,7 @@ type OwnershipEffects struct {
 	CallbackBytes string
 }
 
+// Clone copies the ownership declaration and its slices. A nil receiver stays nil.
 func (e *OwnershipEffects) Clone() *OwnershipEffects {
 	if e == nil {
 		return nil
@@ -55,7 +59,11 @@ func (e *OwnershipEffects) Clone() *OwnershipEffects {
 	c.Callbacks = slices.Clone(e.Callbacks)
 	return &c
 }
+
+// Equal reports whether both declarations describe identical ownership effects.
 func (e *OwnershipEffects) Equal(other *OwnershipEffects) bool { return reflect.DeepEqual(e, other) }
+
+// Validate checks parameter indexes, result types, and invalidation rules against sig.
 func (e *OwnershipEffects) Validate(sig Signature) error {
 	if e == nil {
 		return nil
@@ -84,6 +92,8 @@ func (e *OwnershipEffects) Validate(sig Signature) error {
 	return nil
 }
 
+// OwnershipSite identifies a compiler-inserted operation that copies a borrowed guest
+// value.
 type OwnershipSite struct {
 	PC     int
 	Reason string

@@ -2,18 +2,23 @@ package evm
 
 import "math"
 
+// NumericKind distinguishes signed, unsigned, and floating-point operands.
 type NumericKind uint8
 
+// Numeric categories used by conversion instructions.
 const (
 	NumericSigned NumericKind = iota + 1
 	NumericUnsigned
 	NumericFloat
 )
 
+// NumericType specifies the kind and width of a numeric operand.
 type NumericType struct {
 	Kind NumericKind
 	Bits uint8
 }
+
+// Conversion describes a numeric conversion from one operand type to another.
 type Conversion struct{ From, To NumericType }
 
 func (t NumericType) valid() bool {

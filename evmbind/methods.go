@@ -16,6 +16,7 @@ import (
 // MethodFlags declare trusted host effects. Omit them for conservative ownership.
 type MethodFlags uint8
 
+// Method flags describe whether a host call retains arguments or invalidates borrowed data.
 const (
 	NoRetain MethodFlags = 1 << iota
 	NoInvalidate
@@ -24,6 +25,7 @@ const (
 	BorrowOnly = NoRetain | NoInvalidate
 )
 
+// String describes the ownership promises carried by the flags.
 func (f MethodFlags) String() string {
 	switch f {
 	case 0:
@@ -70,8 +72,11 @@ type StaticMethod struct {
 	Call      evm.Native
 	Direct    evm.DirectBinding
 }
+
+// StaticMethods maps native function names to generated model method adapters.
 type StaticMethods map[string]StaticMethod
 
+// MethodOptions selects generated method adapters and the fallback policy.
 type MethodOptions struct {
 	Mode   Mode
 	Static StaticMethods

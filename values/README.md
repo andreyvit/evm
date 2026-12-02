@@ -1,5 +1,7 @@
 # Shared values
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm/values.svg)](https://pkg.go.dev/github.com/andreyvit/evm/values)
+
 Package `values` defines the two-word runtime representation shared by EVM, KVO,
 and `nativebind`. Every runtime value travels as a `Value`:
 

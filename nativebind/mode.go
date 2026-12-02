@@ -1,8 +1,11 @@
 // Package nativebind selects native bindings once, when a schema is built.
 package nativebind
 
+// Mode controls whether native operations may fall back when generated bindings are
+// missing or stale.
 type Mode uint8
 
+// Automatic permits fallback. StaticOnly requires compatible generated bindings.
 const (
 	Automatic Mode = iota
 	StaticOnly

@@ -18,7 +18,10 @@ type Cursor[T any] struct {
 	remaining int
 }
 
+// Len reports the number of elements available for traversal.
 func (it Cursor[T]) Len() int { return it.remaining }
+
+// Next advances once and returns false at the end.
 func (it *Cursor[T]) Next() (T, bool) {
 	v, ok := it.raw.Next()
 	if !ok {
@@ -29,6 +32,9 @@ func (it *Cursor[T]) Next() (T, bool) {
 	it.remaining--
 	return it.codec.Unpack(v), true
 }
+
+// Slice materializes the available elements. Their contents may still borrow record
+// storage.
 func (it Cursor[T]) Slice() []T {
 	return it.slice(borrowElements)
 }
@@ -76,6 +82,7 @@ type List[T any] struct {
 	cell ListCell
 }
 
+// Cursor starts an independent traversal over the list.
 func (l List[T]) Cursor() Cursor[T] {
 	e := l.cell.representation()
 	if e == nil {
@@ -103,6 +110,9 @@ func (l List[T]) Iter() iter.Seq[T] {
 		}
 	}
 }
+
+// Slice materializes the available elements. Their contents may still borrow record
+// storage.
 func (l List[T]) Slice() []T { return l.Cursor().Slice() }
 
 // OwnedSlice copies both the slice and any borrowed string/byte elements.
@@ -116,6 +126,7 @@ type ListPropRef[T any] struct {
 	encoding row2.Encoding
 }
 
+// BindListProp binds an existing list property to the supplied element codec.
 func BindListProp[T any](schema *Schema, code uint64, codec values.Codec[T]) *ListPropRef[T] {
 	typ, ok := schema.MustPropByCode(code).AnyType().(*ListType)
 	if !ok {
@@ -145,6 +156,8 @@ func BindListProp[T any](schema *Schema, code uint64, codec values.Codec[T]) *Li
 	}}
 	return p
 }
+
+// NewListProp declares a list property and binds its element codec.
 func NewListProp[T any](schema *Schema, code uint64, name string, typ AnyType, codec values.Codec[T]) *ListPropRef[T] {
 	list, ok := typ.(*ListType)
 	if !ok {
@@ -174,12 +187,19 @@ func (p *ListPropRef[T]) encodeSlice(items []T) values.Value {
 func (p *ListPropRef[T]) FromSlice(items []T) List[T] {
 	return List[T]{cell: p.access.wrap(ListValue{data: p.encodeSlice(items), encoding: p.encoding, kind: compactRepresentation})}
 }
+
+// SetSlice replaces the property's list with the supplied elements.
 func (p *ListPropRef[T]) SetSlice(e *Editor, items []T) {
 	e.SetValue(p.Code(), p.encodeSlice(items))
 }
 
-func (l List[T]) Len() int            { return l.cell.Len() }
-func (l List[T]) Missing() bool       { return l.cell.View().Missing() }
+// Len reports the number of elements available for traversal.
+func (l List[T]) Len() int { return l.cell.Len() }
+
+// Missing reports whether the list property is absent.
+func (l List[T]) Missing() bool { return l.cell.View().Missing() }
+
+// Value returns the guest value carrying the list view.
 func (l List[T]) Value() values.Value { return l.cell.Value() }
 
 func (p *ListPropRef[T]) readEditor(e *Editor) List[T] {

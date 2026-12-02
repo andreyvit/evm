@@ -71,6 +71,8 @@ func NewMap[K comparable, K2 comparable, V any](outer *MapEditor[K, Map[K2, V]],
 	inner.changed()
 	return inner
 }
+
+// EditOrCreateMap opens the nested dictionary at key or creates it when absent.
 func EditOrCreateMap[K comparable, K2 comparable, V any](outer *MapEditor[K, Map[K2, V]], key K) *MapEditor[K2, V] {
 	if c := EditMap(outer, key); c != nil {
 		return c

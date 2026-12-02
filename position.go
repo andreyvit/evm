@@ -2,6 +2,7 @@ package evm
 
 import "fmt"
 
+// SourcePosition identifies a location in guest source code.
 type SourcePosition struct {
 	File         string
 	Line, Column int
@@ -25,10 +26,13 @@ type ExecutionError struct {
 	Err      error
 }
 
+// Error formats the error with its guest source position.
 func (e *ExecutionError) Error() string {
 	if e.Position.Line != 0 {
 		return fmt.Sprintf("%s pc %d (line %d): %v", e.Function, e.PC, e.Position.Line, e.Err)
 	}
 	return fmt.Sprintf("%s pc %d: %v", e.Function, e.PC, e.Err)
 }
+
+// Unwrap returns the underlying error for errors.Is and errors.As.
 func (e *ExecutionError) Unwrap() error { return e.Err }

@@ -21,6 +21,7 @@ type Field struct {
 	Set    func(unsafe.Pointer, values.Value)
 }
 
+// Address returns the address of the bound field in a live owner of the registered type.
 func (f *Field) Address(owner unsafe.Pointer) unsafe.Pointer {
 	if owner == nil {
 		panic("nativebind: nil struct")
@@ -51,6 +52,7 @@ func (f *Field) AtOffset(offset uintptr) *Field {
 	return &c
 }
 
+// GeneratedField supplies generated access operations for a native field.
 type GeneratedField struct {
 	Name string
 	Get  func(unsafe.Pointer) values.Value
@@ -75,6 +77,7 @@ type Struct struct {
 	byName    map[string]int
 }
 
+// BindFields prepares access to the struct fields of t using the specified binding mode.
 func BindFields(t reflect.Type, generated *GeneratedFields, mode Mode) *Struct {
 	return BindSelectedFields(t, nil, generated, mode)
 }
@@ -143,6 +146,7 @@ func BindSelectedFields(t reflect.Type, names []string, generated *GeneratedFiel
 	return b
 }
 
+// Field looks up an exposed field by name and panics if the name is unknown.
 func (b *Struct) Field(name string) *Field {
 	i, ok := b.byName[name]
 	if !ok {
@@ -177,6 +181,8 @@ func LoadSlot(t reflect.Type, p unsafe.Pointer) values.Value {
 		return values.Value{P: p}
 	}
 }
+
+// StoreSlot writes x to a native Go slot at p with the exact type t.
 func StoreSlot(t reflect.Type, p unsafe.Pointer, x values.Value) {
 	if p == nil {
 		panic("nativebind: nil address")

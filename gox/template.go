@@ -18,16 +18,35 @@ import (
 // Trusted content types bypass selected escaping steps. Only construct them
 // from trusted source, never by casting unvalidated input.
 type HTML = template.HTML
+
+// HTMLAttr marks trusted HTML attribute for context-sensitive rendering. Construct it only
+// from trusted input.
 type HTMLAttr = template.HTMLAttr
+
+// CSS marks trusted CSS fragment for context-sensitive rendering. Construct it only from
+// trusted input.
 type CSS = template.CSS
+
+// JS marks trusted JavaScript expression for context-sensitive rendering. Construct it
+// only from trusted input.
 type JS = template.JS
+
+// JSStr marks trusted JavaScript string content for context-sensitive rendering. Construct
+// it only from trusted input.
 type JSStr = template.JSStr
+
+// URL marks trusted URL for context-sensitive rendering. Construct it only from trusted
+// input.
 type URL = template.URL
+
+// Srcset marks trusted image source set for context-sensitive rendering. Construct it only
+// from trusted input.
 type Srcset = template.Srcset
 
 // Format selects output analysis at compile time.
 type Format uint8
 
+// Output formats select HTML context analysis, plain text, or CSS.
 const (
 	HTMLFormat Format = iota
 	TextFormat
@@ -66,11 +85,14 @@ type Class struct {
 	Name     string
 	Position evm.SourcePosition
 }
+
+// Diagnostic identifies a GoX source error before rendering.
 type Diagnostic struct {
 	Position evm.SourcePosition
 	Message  string
 }
 
+// Error formats the source filename, line, column, and diagnostic.
 func (d Diagnostic) Error() string {
 	return fmt.Sprintf("%s:%d:%d: %s", d.Position.File, d.Position.Line, d.Position.Column, d.Message)
 }
@@ -101,6 +123,8 @@ type Program struct {
 	template  *Template
 	program   *evm.Program
 }
+
+// RenderOptions controls execution limits, output size, and strict rendering.
 type RenderOptions struct {
 	// Coverage collects execution for this linked program; nil disables it.
 	// Rendering inside a native call inherits its collector.
@@ -119,6 +143,8 @@ type RenderOptions struct {
 func Compile(filename, source string, packages ...evm.Package) (*Template, error) {
 	return Options{}.Compile(filename, source, packages...)
 }
+
+// Compile compiles one GoX file with these options.
 func (o Options) Compile(filename, source string, packages ...evm.Package) (*Template, error) {
 	return o.CompileFiles(filename, map[string]string{filename: source}, packages...)
 }
@@ -334,9 +360,13 @@ type renderSession struct {
 func defaultReport(d Diagnostic) { slog.Warn("GoX output omitted", "source", d.Error()) }
 
 // Package declares and binds the rendering API for mixed EVM packages.
-func Package() evm.Package      { return runtimePackage() }
+func Package() evm.Package { return runtimePackage() }
+
+// BuilderType returns the guest type for the renderer's builder parameter.
 func BuilderType() *values.Type { return builderPointer }
-func HTMLType() *values.Type    { return trustedTypes["HTML"] }
+
+// HTMLType returns the guest type of trusted HTML.
+func HTMLType() *values.Type { return trustedTypes["HTML"] }
 
 // ParametersFor returns declared inputs, excluding the builder, for a named renderer.
 func (p *Program) ParametersFor(name string) []Parameter {

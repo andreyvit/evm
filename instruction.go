@@ -5,8 +5,11 @@ package evm
 // WithBC combines B and C into 32 bits. Branches use a signed displacement from
 // the following instruction. Constants live in separate pools.
 type Instruction uint64
+
+// Opcode selects the operation encoded in an [Instruction].
 type Opcode uint16
 
+// Bytecode opcodes. Use [Opcode.String] for the assembly mnemonic.
 const (
 	OpConst Opcode = iota + 1
 	OpString
@@ -177,6 +180,7 @@ const (
 	opNativePointerLoad // Private linked form for ordinary native pointer slots.
 )
 
+// ABC packs three 16-bit operands with the opcode.
 func ABC(op Opcode, a, b, c uint16) Instruction {
 	return Instruction(op) | Instruction(a)<<16 | Instruction(b)<<32 | Instruction(c)<<48
 }
@@ -188,17 +192,34 @@ func ABCD12(op Opcode, a, b, c, d uint16) Instruction {
 	}
 	return Instruction(op) | Instruction(a)<<16 | Instruction(b)<<28 | Instruction(c)<<40 | Instruction(d)<<52
 }
+
+// ABCD12 packs four 12-bit operands with the opcode. It panics if an operand exceeds 12
+// bits.
 func (i Instruction) ABCD12() (a, b, c, d uint16) {
 	return uint16(i>>16) & 0xfff, uint16(i>>28) & 0xfff, uint16(i>>40) & 0xfff, uint16(i >> 52)
 }
+
+// SignedD12 reads the high 12 bits as a signed operand.
 func (i Instruction) SignedD12() int { return int(int64(i) >> 52) }
+
+// WithBC packs a 16-bit A operand and a combined 32-bit BC operand.
 func WithBC(op Opcode, a uint16, bc uint32) Instruction {
 	return Instruction(op) | Instruction(a)<<16 | Instruction(bc)<<32
 }
+
+// Op reads the opcode from the low 16 bits.
 func (i Instruction) Op() Opcode { return Opcode(i) }
-func (i Instruction) A() uint16  { return uint16(i >> 16) }
-func (i Instruction) B() uint16  { return uint16(i >> 32) }
-func (i Instruction) C() uint16  { return uint16(i >> 48) }
+
+// A reads the first 16-bit operand.
+func (i Instruction) A() uint16 { return uint16(i >> 16) }
+
+// B reads the second 16-bit operand.
+func (i Instruction) B() uint16 { return uint16(i >> 32) }
+
+// C reads the third 16-bit operand.
+func (i Instruction) C() uint16 { return uint16(i >> 48) }
+
+// BC reads the upper 32 bits as one operand.
 func (i Instruction) BC() uint32 { return uint32(i >> 32) }
 
 var opcodeNames = [...]string{
@@ -227,6 +248,7 @@ var opcodeNames = [...]string{
 	OpJump: "jump", OpJz: "jz", OpJnz: "jnz", OpCallFunc: "call.func", OpCallHost: "call.host", OpReturn: "ret",
 }
 
+// String returns the assembly mnemonic for the opcode.
 func (op Opcode) String() string {
 	if form := op.hostForm(); form != nil {
 		return form.name()

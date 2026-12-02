@@ -1,5 +1,6 @@
 package values
 
+// Canonical type identities for Go numeric types with distinct guest names.
 var (
 	IntType     = NewType("int", Raw)
 	UintType    = NewType("uint", Raw)

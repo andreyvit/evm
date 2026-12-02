@@ -22,6 +22,8 @@ type DirectBinding struct {
 	// Generated package functions use it for their leading *evm.VM.
 	Window bool
 }
+
+// DirectFunc implements a native call using value arguments and a single result.
 type DirectFunc func(*VM, values.Value, values.Value) (values.Value, error)
 
 // DirectUnary binds an infallible word-to-word operation through DirectBinding.

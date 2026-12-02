@@ -94,6 +94,8 @@ func TryCodec[T any](s *Schema) (*ValueCodec[T], error) {
 	}
 	return c, nil
 }
+
+// Type returns the guest type to use in signatures for values packed by this codec.
 func (c *ValueCodec[T]) Type() *values.Type { return c.typ }
 
 // Pack wraps a Go pointer without copying it. It panics if the codec requires a VM.

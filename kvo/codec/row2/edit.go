@@ -34,6 +34,7 @@ type Editor struct {
 var emptyFast = [...]byte{0, 0, 0, 0, 1}
 var emptyCompact = [...]byte{0, 8}
 
+// Empty returns an empty object encoded in the specified layout.
 func Empty(layout Layout) View {
 	switch layout {
 	case Fast2:
@@ -44,12 +45,16 @@ func Empty(layout Layout) View {
 		panic(ErrLayout)
 	}
 }
+
+// Edit creates an editor starting from base.
 func Edit(base View) *Editor {
 	if base.Missing() || base.Kind() != Object {
 		panic(ErrKind)
 	}
 	return &Editor{view: base}
 }
+
+// Snapshot returns the current view. Later edits preserve the returned snapshot.
 func (e *Editor) Snapshot() View { e.owned = false; return e.view }
 
 // Child returns a missing view for an absent field. A presence-significant
@@ -65,6 +70,8 @@ func (v View) Child(s Step) View {
 	}
 	return value.Container()
 }
+
+// Has reports whether the object contains the specified key.
 func (v View) Has(key uint64) bool {
 	if v.Missing() {
 		return false

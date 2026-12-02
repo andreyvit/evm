@@ -46,6 +46,8 @@ type Method struct {
 	ID        string
 	Signature *Shape
 }
+
+// Field describes one struct field and its location in VM storage.
 type Field struct {
 	Embedded bool
 	Tag      string
@@ -53,8 +55,11 @@ type Field struct {
 	Shape    *Shape
 	Offset   uint64
 }
+
+// Kind identifies a shape's Go value category.
 type Kind uint8
 
+// Shape kinds select the storage and operations for a guest Go type.
 const (
 	BoolKind Kind = iota + 1
 	IntKind
@@ -76,9 +81,13 @@ const (
 	NativeValueKind
 )
 
+// Aggregate reports whether the value occupies addressable storage for a struct, array, or
+// complex128.
 func (s *Shape) Aggregate() bool {
 	return s.Kind == StructKind || s.Kind == ArrayKind || s.Kind == ComplexKind && s.Bits == 128
 }
+
+// Stored reads the value at p using this shape. Aggregate values refer to their storage.
 func (s *Shape) Stored(p unsafe.Pointer) Value {
 	if s.Aggregate() {
 		return Value{P: p}
@@ -88,6 +97,8 @@ func (s *Shape) Stored(p unsafe.Pointer) Value {
 	}
 	return *(*Value)(p)
 }
+
+// Store writes v into storage laid out according to this shape.
 func (s *Shape) Store(p unsafe.Pointer, v Value) {
 	if s.Aggregate() {
 		dst := CellSlice(p, s.Cells)
@@ -106,12 +117,16 @@ func (s *Shape) Store(p unsafe.Pointer, v Value) {
 		*(*Value)(p) = v
 	}
 }
+
+// CellAt returns the address of cell n relative to p. A nil base yields nil.
 func CellAt(p unsafe.Pointer, n uint64) unsafe.Pointer {
 	if p == nil {
 		return nil
 	}
 	return unsafe.Add(p, uintptr(n)*unsafe.Sizeof(Value{}))
 }
+
+// CellSlice views n consecutive VM cells at p without copying.
 func CellSlice(p unsafe.Pointer, n uint64) []Value {
 	if n == 0 {
 		return nil
@@ -119,6 +134,7 @@ func CellSlice(p unsafe.Pointer, n uint64) []Value {
 	return unsafe.Slice((*Value)(p), int(n))
 }
 
+// Comparable reports whether values of this shape support Go equality.
 func (s *Shape) Comparable() bool {
 	if s.CellStruct != nil {
 		for _, f := range s.Fields {
@@ -146,6 +162,8 @@ func (s *Shape) Comparable() bool {
 	}
 	return true
 }
+
+// Equal compares two values using the shape and dynamic type table.
 func (s *Shape) Equal(a, b Value, ts *TypeTable) (bool, error) {
 	return s.EqualContext(context.Background(), a, b, ts)
 }
@@ -265,6 +283,8 @@ func (s *Shape) equal(ctx context.Context, a, b Value, ts *TypeTable, depth int)
 	}
 }
 func hashMix(h, x uint64) uint64 { return (h ^ x) * 1099511628211 }
+
+// Hash hashes a value using the same equality rules as [Shape.Equal].
 func (s *Shape) Hash(v Value, ts *TypeTable) (uint64, error) {
 	return s.HashContext(context.Background(), v, ts)
 }
@@ -394,9 +414,13 @@ func (s *Shape) hash(ctx context.Context, v Value, ts *TypeTable, depth int) (ui
 		return v.R, nil
 	}
 }
+
+// SliceValue packs a slice's data pointer, length, and capacity into a VM cell.
 func SliceValue(p unsafe.Pointer, length, capacity uint32) Value {
 	return Value{R: uint64(length) | uint64(capacity)<<32, P: p}
 }
+
+// SliceLen extracts the low 32 bits of the packed slice header as its length.
 func (v Value) SliceLen() uint32 {
 	if v.IsBorrowedByteView() {
 		return v.byteView().length
@@ -407,6 +431,8 @@ func (v Value) SliceLen() uint32 {
 	}
 	return uint32(v.R)
 }
+
+// SliceCap extracts the capacity from the high 32 bits of the packed slice header.
 func (v Value) SliceCap() uint32 {
 	if v.IsBorrowedByteView() {
 		return v.byteView().capacity
@@ -504,14 +530,17 @@ func floatHash(bits uint8, v Value) uint64 {
 // ErrComparisonDepth reports a value nested too deeply to compare or hash.
 var ErrComparisonDepth = errors.New("value is nested too deeply to compare")
 
+// ComparisonError reports a failure while comparing guest values.
 type ComparisonError struct {
 	cause error
 	Type  string
 	Hash  bool
 }
 
+// Unwrap returns the underlying error.
 func (e *ComparisonError) Unwrap() error { return e.cause }
 
+// Error describes the comparison failure.
 func (e *ComparisonError) Error() string {
 	if e.cause != nil {
 		return e.cause.Error()

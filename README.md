@@ -1,5 +1,7 @@
 # EVM
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm.svg)](https://pkg.go.dev/github.com/andreyvit/evm)
+
 **Safe, fast embedded Go.** Compile Go source at run time and run it right
 inside your Go application—on your own structs, slices, and maps, within
 execution budgets you control.

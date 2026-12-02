@@ -59,6 +59,8 @@ type NativeLayout struct {
 	Store      func(unsafe.Pointer, Value)
 	Fields     []NativeField
 }
+
+// NativeField describes access to a Go field in a native layout.
 type NativeField struct {
 	// Layout records physical slot storage when it differs from the logical shape.
 	Layout *NativeLayout
@@ -115,6 +117,8 @@ type NativeMapLayout struct {
 	Clear        func(unsafe.Pointer)
 	Iter         func(unsafe.Pointer) NativeMapIterator
 }
+
+// NativeMapIterator traverses a host map through its native binding.
 type NativeMapIterator interface {
 	Next(key, value unsafe.Pointer) bool
 }
@@ -126,6 +130,8 @@ type NativeCompare struct {
 	Zero       unsafe.Pointer
 	Steps      []NativeCompareStep
 }
+
+// NativeCompareStep describes one component of a native comparison.
 type NativeCompareStep struct {
 	Field int
 	Equal func(unsafe.Pointer, unsafe.Pointer) bool
@@ -182,7 +188,9 @@ func BorrowByteSlice(data []byte, layout *NativeLayout, budget OwnershipBudget) 
 func (v Value) byteView() *borrowedByteView { return (*borrowedByteView)(v.P) }
 
 // HasNativeSlice reports whether the value carries per-slice physical metadata.
-func (v Value) HasNativeSlice() bool     { return (v.R == 1 || v.R == borrowedByteSliceTag) && v.P != nil }
+func (v Value) HasNativeSlice() bool { return (v.R == 1 || v.R == borrowedByteSliceTag) && v.P != nil }
+
+// IsBorrowedByteView reports whether the value uses the borrowed byte view representation.
 func (v Value) IsBorrowedByteView() bool { return v.R == borrowedByteSliceTag && v.P != nil }
 
 // OwnBytes switches all aliases to one writable array. A failed reservation

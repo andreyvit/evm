@@ -23,12 +23,16 @@ type DynamicType struct {
 	Shape   *values.Shape
 	Methods []DynamicMethod
 }
+
+// DynamicMethod binds an interface method ID and signature to a function reference.
 type DynamicMethod struct {
 	ID        string
 	Signature Signature
 	Variadic  bool
 	Function  FunctionRef
 }
+
+// Invoke describes a guest call through an interface method.
 type Invoke struct {
 	InterfaceName string // Qualified static interface name for listings.
 	Method        values.Method

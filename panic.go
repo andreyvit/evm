@@ -8,7 +8,10 @@ import (
 	"unsafe"
 )
 
+// ErrTypeAssertion reports a failed guest interface conversion.
 var ErrTypeAssertion = errors.New("interface conversion failed")
+
+// ErrDeferStack reports use of a defer stack after its frame ended.
 var ErrDeferStack = errors.New("defer stack is no longer active")
 
 // PanicError exposes the concrete value of an uncaught explicit Go panic. Type
@@ -20,7 +23,10 @@ type PanicError struct {
 	native      error
 }
 
+// Error describes the guest panic value.
 func (e *PanicError) Error() string { return "panic: " + e.description }
+
+// Unwrap returns the underlying native error, if any.
 func (e *PanicError) Unwrap() error { return e.native }
 
 type panicContext struct {

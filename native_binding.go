@@ -45,6 +45,8 @@ func (c *VM) SetCallResult(i int, v values.Value) {
 	}
 	c.result(i, v)
 }
+
+// AllocCells allocates VM storage and charges it to the running invocation.
 func (c *VM) AllocCells(n uint64) (unsafe.Pointer, error) {
 	p, err := allocCells(n, &c.budget.allocated, c.budget.limits)
 	if err != nil {
@@ -52,7 +54,12 @@ func (c *VM) AllocCells(n uint64) (unsafe.Pointer, error) {
 	}
 	return p, err
 }
+
+// Program returns the linked program executing this call.
 func (c *VM) Program() *Program { return c.program }
+
+// InterfaceType returns the dynamic guest type of an interface value, or nil if its type
+// ID is absent or unknown.
 func (p *Program) InterfaceType(v values.Value) *values.Type {
 	id := p.typeShapes.Index(v)
 	if id == 0 || id >= uint64(len(p.types)) {

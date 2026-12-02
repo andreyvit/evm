@@ -17,14 +17,18 @@ type ImmutableRecord struct {
 	data     ImmutableRecordData
 }
 
+// EmptyRecord returns an empty immutable record with the specified root type.
 func EmptyRecord(rootType kvo.AnyType) ImmutableRecord {
 	return ImmutableRecord{rootType, emptyImmutableRecordData}
 }
 
+// LoadRecord views packed bytes as a record with the supplied logical root type.
 func LoadRecord(data []byte, rootType kvo.AnyType) ImmutableRecord {
 	return ImmutableRecord{rootType, LoadRecordData(data)}
 }
 
+// LoadRecordData views the bytes as packed words without copying. Their length must be a
+// multiple of eight.
 func LoadRecordData(data []byte) ImmutableRecordData {
 	if len(data) == 0 {
 		return emptyImmutableRecordData
@@ -36,6 +40,7 @@ func LoadRecordData(data []byte) ImmutableRecordData {
 	}
 }
 
+// Record interprets the packed words using the supplied root type.
 func (data ImmutableRecordData) Record(rootType kvo.AnyType) ImmutableRecord {
 	if len(data) == 0 {
 		data = emptyImmutableRecordData
@@ -43,37 +48,62 @@ func (data ImmutableRecordData) Record(rootType kvo.AnyType) ImmutableRecord {
 	return ImmutableRecord{rootType, data}
 }
 
+// Data returns the underlying packed record words.
 func (r ImmutableRecord) Data() ImmutableRecordData {
 	return r.data
 }
 
+// Pack returns the underlying packed record words without re-encoding.
 func (r ImmutableRecord) Pack() ImmutableRecordData {
 	return r.data
 }
 
+// Root returns the root object's read-only map.
 func (r ImmutableRecord) Root() ImmutableMap {
 	return ImmutableMap{r.rootType, r.data, r.data.RootObject()}
 }
+
+// AnyRoot returns the root through the common map interface.
 func (r ImmutableRecord) AnyRoot() AnyFast1Map {
 	return r.Root()
 }
 
+// ImmutableMap is a read-only view of one object in a packed Fast1 record.
 type ImmutableMap struct {
 	typ kvo.AnyType
 	rec ImmutableRecordData
 	obj ImmutableObjectData // non-nil (even if empty) unless object missing
 }
 
-func (m ImmutableMap) IsMissing() bool                     { return m.obj == nil }
-func (m ImmutableMap) RecordWithThisRoot() ImmutableRecord { return m.rec.Record(m.typ) }
-func (m ImmutableMap) RecordData() ImmutableRecordData     { return m.rec }
-func (m ImmutableMap) Packable() Packable                  { return m.rec }
-func (m ImmutableMap) Type() kvo.AnyType                   { return m.typ }
-func (m ImmutableMap) Dump() string                        { return Dump(m) }
-func (m ImmutableMap) Get(key uint64) uint64               { return m.obj.MapGet(key) }
-func (m ImmutableMap) KeyCount() int                       { return m.obj.KeyCount() }
-func (m ImmutableMap) Keys() []uint64                      { return m.obj.MapKeys() }
+// IsMissing reports whether this map has no object.
+func (m ImmutableMap) IsMissing() bool { return m.obj == nil }
 
+// RecordWithThisRoot returns a record over the same packed data using this map's logical
+// type.
+func (m ImmutableMap) RecordWithThisRoot() ImmutableRecord { return m.rec.Record(m.typ) }
+
+// RecordData returns the complete record that contains the map.
+func (m ImmutableMap) RecordData() ImmutableRecordData { return m.rec }
+
+// Packable returns the enclosing packed record.
+func (m ImmutableMap) Packable() Packable { return m.rec }
+
+// Type returns the map's logical type.
+func (m ImmutableMap) Type() kvo.AnyType { return m.typ }
+
+// Dump formats the map for inspection.
+func (m ImmutableMap) Dump() string { return Dump(m) }
+
+// Get reads the word for key, returning zero if absent.
+func (m ImmutableMap) Get(key uint64) uint64 { return m.obj.MapGet(key) }
+
+// KeyCount returns the number of keys in this object.
+func (m ImmutableMap) KeyCount() int { return m.obj.KeyCount() }
+
+// Keys returns the map's key words. Treat the underlying storage as immutable.
+func (m ImmutableMap) Keys() []uint64 { return m.obj.MapKeys() }
+
+// KeySeq iterates the keys without copying them.
 func (m ImmutableMap) KeySeq() iter.Seq[uint64] {
 	return func(yield func(uint64) bool) {
 		for _, k := range m.Keys() {
@@ -84,6 +114,7 @@ func (m ImmutableMap) KeySeq() iter.Seq[uint64] {
 	}
 }
 
+// KeyModel resolves the logical value type for key.
 func (m ImmutableMap) KeyModel(key uint64) kvo.AnyType {
 	if m.typ == nil {
 		return nil
@@ -92,6 +123,7 @@ func (m ImmutableMap) KeyModel(key uint64) kvo.AnyType {
 	}
 }
 
+// GetMap opens the child map at key.
 func (m ImmutableMap) GetMap(key uint64) ImmutableMap {
 	valueType := m.KeyModel(key)
 	raw := m.Get(key)
@@ -111,10 +143,13 @@ func (m ImmutableMap) GetChildWord(child, key uint64) (uint64, bool) {
 	}
 	return m.rec.Object(objectIndex(ref)).MapGet(key), true
 }
+
+// GetAnyMap opens a child through the common read interface.
 func (m ImmutableMap) GetAnyMap(key uint64) AnyFast1Map {
 	return m.GetMap(key)
 }
 
+// Items iterates the object's key/value word pairs.
 func (m ImmutableMap) Items() func(yield func(k, v uint64) bool) {
 	return m.items
 }
@@ -158,18 +193,22 @@ type ImmutableRecordData []uint64
 
 var emptyImmutableRecordData = ImmutableRecordData{0}
 
+// EmptyImmutableRecordData returns the packed representation of an empty record.
 func EmptyImmutableRecordData() ImmutableRecordData {
 	return emptyImmutableRecordData
 }
 
+// Pack returns the underlying packed record words without re-encoding.
 func (r ImmutableRecordData) Pack() ImmutableRecordData {
 	return r
 }
 
+// HexString formats the packed words for inspection.
 func (r ImmutableRecordData) HexString() string {
 	return HexString(r)
 }
 
+// Bytes views the packed words as bytes without copying.
 func (r ImmutableRecordData) Bytes() []byte {
 	if len(r) == 0 {
 		return nil
@@ -177,6 +216,7 @@ func (r ImmutableRecordData) Bytes() []byte {
 	return unsafe.Slice((*byte)(unsafe.Pointer(&r[0])), len(r)*8)
 }
 
+// Uints returns the underlying word slice. Treat it as read-only.
 func (r ImmutableRecordData) Uints() []uint64 {
 	return []uint64(r)
 }
@@ -190,6 +230,8 @@ func (r ImmutableRecordData) bytes(i, n int) []byte {
 func (r ImmutableRecordData) word(off int) uint64 {
 	return r[off]
 }
+
+// ObjectCount reads the object count from the packed header.
 func (r ImmutableRecordData) ObjectCount() int {
 	return objectIndex(r.word(0) & 0xFFFF_FFFF)
 }
@@ -213,10 +255,13 @@ func objectWordCount(size uint32) int {
 	return int(size/8) + int((size%8+7)/8)
 }
 
+// Object returns the object at index i. An out-of-range index panics.
 func (r ImmutableRecordData) Object(i int) ImmutableObjectData {
 	o, _, _ := r.object(i)
 	return o
 }
+
+// RootObject returns object zero, or nil when the record contains no objects.
 func (r ImmutableRecordData) RootObject() ImmutableObjectData {
 	if r.ObjectCount() == 0 {
 		return nil
@@ -235,14 +280,17 @@ func (r ImmutableRecordData) object(i int) (ImmutableObjectData, objectKind, uin
 // we'd lack the exact size info, and those are better represented as []byte.
 type ImmutableObjectData []uint64
 
+// KeyCount returns the number of keys in this object.
 func (m ImmutableObjectData) KeyCount() int {
 	return len(m) / 2
 }
 
+// MapKeys returns the key portion of the packed object's words.
 func (m ImmutableObjectData) MapKeys() []uint64 {
 	return m[:len(m)/2]
 }
 
+// MapGet looks up the stored word for key, returning zero if absent.
 func (m ImmutableObjectData) MapGet(key uint64) uint64 {
 	n := len(m) / 2
 	if n <= 8 {

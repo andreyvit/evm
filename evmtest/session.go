@@ -8,6 +8,8 @@ import (
 	"github.com/andreyvit/evm/values"
 )
 
+// Session owns a VM and test limits for repeated guest calls. Release it when the test is
+// done.
 type Session struct {
 	*evm.VM
 	Limits  evm.Limits
@@ -16,10 +18,13 @@ type Session struct {
 	running bool
 }
 
+// New acquires a VM for p with a background context.
 func New(p *evm.Program) *Session {
 	ctx := context.Background()
 	return &Session{VM: p.AcquireVM(ctx), p: p, ctx: ctx}
 }
+
+// Reset releases the current VM and acquires another for the same program and context.
 func (s *Session) Reset() error {
 	if s.running {
 		return evm.ErrReentry
@@ -59,9 +64,13 @@ func (s *Session) prepare(ctx context.Context, l evm.Limits) {
 	l.OutputBytes = s.Limits.OutputBytes
 	s.SetBudget(l)
 }
+
+// Run invokes a named guest entry and copies successful results into out.
 func (s *Session) Run(ctx context.Context, name string, in, out []values.Value) error {
 	return s.RunWithBudget(ctx, name, in, out, evm.Limits{})
 }
+
+// RunWithBudget invokes a named entry with per-call limits and tester defaults.
 func (s *Session) RunWithBudget(ctx context.Context, name string, in, out []values.Value, l evm.Limits) error {
 	fn, err := s.p.LookupFunction(name, nil)
 	if err != nil {
@@ -69,9 +78,14 @@ func (s *Session) RunWithBudget(ctx context.Context, name string, in, out []valu
 	}
 	return s.RunFunctionWithBudget(ctx, &fn, in, out, l)
 }
+
+// RunFunction calls a resolved entry with the session's test limits.
 func (s *Session) RunFunction(ctx context.Context, fn *evm.Callable, in, out []values.Value) error {
 	return s.RunFunctionWithBudget(ctx, fn, in, out, evm.Limits{})
 }
+
+// RunFunctionWithBudget calls a resolved entry with separate input and output slices. On
+// failure, out is left untouched.
 func (s *Session) RunFunctionWithBudget(ctx context.Context, fn *evm.Callable, in, out []values.Value, l evm.Limits) error {
 	if s.running {
 		return evm.ErrReentry
@@ -100,6 +114,7 @@ func (s *Session) RunFunctionWithBudget(ctx context.Context, fn *evm.Callable, i
 
 var nativeType, _ = evm.NewNativeFunctionType(evm.Signature{})
 
+// RunNative runs a parameterless host function under the supplied limits.
 func (s *Session) RunNative(ctx context.Context, fn evm.Native, l evm.Limits) error {
 	v, err := s.p.NativeFunction(nativeType, fn)
 	if err != nil {
@@ -111,6 +126,8 @@ func (s *Session) RunNative(ctx context.Context, fn evm.Native, l evm.Limits) er
 	}
 	return s.RunFunctionWithBudget(ctx, &target, nil, nil, l)
 }
+
+// Callback invokes a guest function value on vm and copies successful results to out.
 func Callback(vm *evm.VM, v values.Value, in, out []values.Value) error {
 	fn, err := vm.Program().Callable(v)
 	if err != nil {

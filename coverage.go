@@ -18,6 +18,8 @@ type Coverage struct {
 	counts  [][]InstructionCoverage
 }
 
+// InstructionCoverage counts executions of one instruction and the two outcomes of a
+// conditional branch.
 type InstructionCoverage struct {
 	Function        string
 	PC              int
@@ -27,6 +29,7 @@ type InstructionCoverage struct {
 	Branch          bool
 }
 
+// NewCoverage allocates a collector for p. Attach it between runs with [VM.SetCoverage].
 func NewCoverage(p *Program) *Coverage {
 	c := &Coverage{program: p, counts: make([][]InstructionCoverage, len(p.functions))}
 	for i, f := range p.functions {
@@ -62,6 +65,8 @@ func (c *Coverage) Instructions() []InstructionCoverage {
 	return result
 }
 
+// Merge adds another collector's counts. Both collectors must belong to the same linked
+// program.
 func (c *Coverage) Merge(other *Coverage) error {
 	if c.program != other.program {
 		return fmt.Errorf("coverage belongs to another program")
@@ -109,9 +114,14 @@ type LineCoverage struct {
 	Instructions, Executed, Branches, Outcomes int
 }
 
+// Covered reports whether every instruction and both outcomes of every branch on the line
+// ran.
 func (l LineCoverage) Covered() bool {
 	return l.Instructions == l.Executed && l.Outcomes == 2*l.Branches
 }
+
+// Lines groups counters by source file and line. Instructions without line information are
+// omitted.
 func (c *Coverage) Lines() []LineCoverage {
 	type key struct {
 		file string

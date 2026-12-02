@@ -6,6 +6,7 @@ import (
 	"unsafe"
 )
 
+// DynamicType records the concrete shape and comparability of one interface type ID.
 type DynamicType struct {
 	Shape      *Shape
 	Comparable bool
@@ -34,6 +35,7 @@ const (
 	interfaceAnySlice      = uint64(3) << 62
 )
 
+// NewTypeTable builds the table used to pack and inspect guest interface values.
 func NewTypeTable(types []DynamicType) *TypeTable {
 	ts := &TypeTable{types: types, markers: make([]byte, len(types)), stringID: math.MaxUint64, sliceIDs: [2]uint64{math.MaxUint64, math.MaxUint64}}
 	for id := 1; id < len(types); id++ {
@@ -151,6 +153,7 @@ func (ts *TypeTable) Inline(id uint64, v Value) (Value, bool) {
 	return Value{}, false
 }
 
+// Unpack returns the concrete shape and value. A nil interface yields a nil shape.
 func (ts *TypeTable) Unpack(v Value) (*Shape, Value, error) {
 	id := ts.Index(v)
 	if id == 0 {
@@ -220,4 +223,5 @@ func (ts *TypeTable) Unpack(v Value) (*Shape, Value, error) {
 	return nil, Value{}, fmt.Errorf("invalid interface encoding")
 }
 
+// Comparable reports whether values with the specified dynamic ID may be compared.
 func (ts *TypeTable) Comparable(id uint64) bool { return id == 0 || ts.types[id].Comparable }

@@ -63,11 +63,15 @@ func bindSchema(root *nativePlan, s NativeSchema) *nativePlan {
 		return fields, valueType
 	})
 }
+
+// WithNativeSchema returns a copy that uses the supplied native field bindings.
 func (b Binding) WithNativeSchema(s NativeSchema) *Binding {
 	b.root = bindSchema(b.root, s)
 	b.initRepresentations()
 	return &b
 }
+
+// WithNativeSchema returns a copy that uses the supplied native field bindings.
 func (p Projection) WithNativeSchema(s NativeSchema) *Projection {
 	p.root = bindSchema(p.root, s)
 	return &p

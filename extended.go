@@ -34,12 +34,17 @@ type ExtendedOp struct {
 	Flags      uint8
 	Packed     bool // Local slice/array backing uses the element's scalar bank.
 }
+
+// Operand identifies a register slot and its representation.
 type Operand struct {
 	Slot uint16
 	Repr values.Repr
 }
+
+// ExtendedKind selects an operation described by an [ExtendedOp].
 type ExtendedKind uint8
 
+// Extended operations use typed operands and metadata from the module.
 const (
 	ExtendedMakeInterface ExtendedKind = iota + 1
 	ExtendedTypeAssert

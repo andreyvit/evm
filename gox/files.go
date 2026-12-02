@@ -50,6 +50,11 @@ func (t *Template) FunctionFile(name string) (File, bool) {
 	return t.File(filename)
 }
 
-func (p *Program) Files() []File                         { return p.template.Files() }
-func (p *Program) File(filename string) (File, bool)     { return p.template.File(filename) }
+// Files returns GoX file descriptions in filename order.
+func (p *Program) Files() []File { return p.template.Files() }
+
+// File looks up the file by its exact source-map filename.
+func (p *Program) File(filename string) (File, bool) { return p.template.File(filename) }
+
+// FunctionFile finds the GoX file declaring a named package function.
 func (p *Program) FunctionFile(name string) (File, bool) { return p.template.FunctionFile(name) }

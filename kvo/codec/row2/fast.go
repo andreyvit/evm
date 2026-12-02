@@ -167,6 +167,8 @@ func findKey(keys []byte, width int, key uint64) int {
 	}
 	return -1
 }
+
+// RawField looks up a numeric object key without decoding the field payload.
 func (v View) RawField(key uint64) Field {
 	if v.n == 0 {
 		return Field{}
@@ -227,6 +229,7 @@ func (v View) RawString(key string) Field {
 	return Field{}
 }
 
+// RawAt reads a list field by index and panics with [ErrIndex] for an invalid index.
 func (v View) RawAt(i int) Field {
 	if i < 0 || i >= v.Len() {
 		panic(ErrIndex)

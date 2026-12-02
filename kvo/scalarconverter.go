@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// ScalarConverter translates a Go value to and from its KVO word representation.
 type ScalarConverter[T any] interface {
 	ValueToScalar(value T) uint64
 	ScalarToValue(scalar uint64) T

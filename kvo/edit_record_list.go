@@ -64,6 +64,8 @@ func (l *RecordListEditor) changed() {
 	l.cachedMessagePack = nil
 	l.owner.collectionChanged(l.prop.Code(), l)
 }
+
+// Len counts the records in the edited list.
 func (l *RecordListEditor) Len() int {
 	l.check()
 	if l.loaded {
@@ -71,6 +73,8 @@ func (l *RecordListEditor) Len() int {
 	}
 	return l.base.Len()
 }
+
+// Get returns the record at index.
 func (l *RecordListEditor) Get(index int) Record {
 	l.load()
 	if c := l.children[index]; c != nil {
@@ -78,6 +82,8 @@ func (l *RecordListEditor) Get(index int) Record {
 	}
 	return l.items[index]
 }
+
+// Iter yields records in list order.
 func (l *RecordListEditor) Iter() iter.Seq[Record] {
 	return func(yield func(Record) bool) {
 		l.check()
@@ -88,6 +94,8 @@ func (l *RecordListEditor) Iter() iter.Seq[Record] {
 		}
 	}
 }
+
+// Edit opens a child editor for the record at index.
 func (l *RecordListEditor) Edit(index int) *Editor {
 	l.load()
 	if c := l.children[index]; c != nil {
@@ -117,6 +125,8 @@ func (l *RecordListEditor) appendNative(r Record) {
 	l.native.Set(reflect.Append(l.native, v))
 }
 func (l *RecordListEditor) refreshNative() { l.items = l.base.Slice(); l.loaded = true }
+
+// Append appends a clone of a nonmissing record of the list's model.
 func (l *RecordListEditor) Append(r Record) {
 	l.check()
 	if r.Missing() || r.Model() != l.prop.entity.Model() {
@@ -135,6 +145,8 @@ func (l *RecordListEditor) Append(r Record) {
 	}
 	l.changed()
 }
+
+// New appends an empty record and returns its editor.
 func (l *RecordListEditor) New() *Editor {
 	l.check()
 	var r Record
@@ -151,6 +163,8 @@ func (l *RecordListEditor) New() *Editor {
 	l.Append(r)
 	return l.Edit(l.Len() - 1)
 }
+
+// RemoveAt removes the record at index.
 func (l *RecordListEditor) RemoveAt(index int) {
 	l.materializeEdits()
 	if index < 0 || index >= len(l.items) {
@@ -167,6 +181,8 @@ func (l *RecordListEditor) RemoveAt(index int) {
 	}
 	l.changed()
 }
+
+// Clear removes all records from the list.
 func (l *RecordListEditor) Clear() {
 	l.load()
 	l.invalidate()

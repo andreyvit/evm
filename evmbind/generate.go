@@ -422,6 +422,9 @@ func generateSource(s *source, nativeImport, outputPackage string) ([]byte, erro
 	line("}}")
 	return imports.Process("bindings_gen.go", b.Bytes(), &imports.Options{FormatOnly: true, Comments: true, TabIndent: true, TabWidth: 8})
 }
+
+// Field reads a field at a VM cell offset. For an aggregate it returns the address of the
+// first field cell.
 func Field(v values.Value, offset uint64, aggregate bool) values.Value {
 	p := values.CellAt(v.P, offset)
 	if aggregate {

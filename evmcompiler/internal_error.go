@@ -13,8 +13,10 @@ type InternalError struct {
 	Stack []byte
 }
 
+// Error describes the compiler failure.
 func (e *InternalError) Error() string { return fmt.Sprintf("internal compiler error: %v", e.Value) }
 
+// Unwrap exposes the underlying compiler error.
 func (e *InternalError) Unwrap() error {
 	err, _ := e.Value.(error)
 	return err

@@ -59,6 +59,8 @@ func (r recordView) GetOwnedString(key uint64) values.Value {
 	}
 	return v
 }
+
+// WithModel attaches the logical model and returns the editor.
 func (e *Editor) WithModel(model *Model) *Editor { e.view = e.view.WithModel(model); return e }
 func (e *Editor) pathEncoding(path []row2.Step) row2.Encoding {
 	if len(path) == 0 {
@@ -128,6 +130,7 @@ func (e *Editor) SetAs(path []row2.Step, x values.Value, enc row2.Encoding) {
 	}
 }
 
+// TrySetAs writes a path using an explicit leaf encoding and reports assignment errors.
 func (e *Editor) TrySetAs(path []row2.Step, x values.Value, enc row2.Encoding) (err error) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -156,4 +159,5 @@ func (e *Editor) TrySetAs(path []row2.Step, x values.Value, enc row2.Encoding) (
 	return e.TryFastSetPathValue(path, x)
 }
 
+// OwnsData reports whether the backing representation owns its data.
 func (e *Editor) OwnsData() bool { return e.wire == nil && e.view.OwnsData() }

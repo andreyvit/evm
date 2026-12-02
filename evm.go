@@ -1,5 +1,3 @@
-// Package evm implements a register VM for compiled Go programs. Its bytecode
-// is trusted input, not a sandbox boundary or a persisted compatibility format.
 package evm
 
 import (
@@ -12,6 +10,7 @@ import (
 	"github.com/andreyvit/evm/values"
 )
 
+// Execution errors identify exhausted resources and invalid guest operations.
 var (
 	ErrSteps         = errors.New("instruction limit exceeded")
 	ErrDepth         = errors.New("call depth limit exceeded")
@@ -26,15 +25,22 @@ var (
 	ErrReentry       = errors.New("VM is already running")
 )
 
+// Limits bounds guest execution. Guest code can increase its duration and
+// allocation allowances up to their hard limits. [Program.DefaultLimits]
+// reports the budget a newly acquired VM starts with.
 type Limits struct {
-	UnlimitedSteps                       bool
-	Duration, HardDuration               time.Duration
+	// UnlimitedSteps removes the instruction limit even when Steps is set.
+	UnlimitedSteps bool
+	// Duration is elapsed wall time. HardDuration caps guest requests for extra time.
+	Duration, HardDuration time.Duration
+	// HardAllocations and HardAllocationBytes cap requests to raise allocation allowances.
 	HardAllocations, HardAllocationBytes uint64
-	Steps                                uint64 // one per dispatched bytecode instruction
-	Allocations                          uint64
-	AllocationBytes                      uint64
-	OutputBytes                          uint64
-	Depth, RSlots, PSlots                int
+	Steps                                uint64 // Instruction allowance, charged per dispatched bytecode instruction.
+	Allocations                          uint64 // Number of metered allocations.
+	AllocationBytes                      uint64 // Total bytes charged for metered allocations.
+	OutputBytes                          uint64 // Byte allowance for guest output.
+	// Depth limits the call stack. RSlots and PSlots limit word and pointer registers.
+	Depth, RSlots, PSlots int
 }
 
 func (l Limits) validate() error {
@@ -79,10 +85,10 @@ type VM struct {
 	invalidLimits      error
 	baseContext        context.Context
 	cancel             context.CancelFunc
-	Context            context.Context
-	Position           SourcePosition
-	R                  []uint64
-	P                  []unsafe.Pointer
+	Context            context.Context  // Current invocation context, including its active deadline.
+	Position           SourcePosition   // Guest call site of the current host call.
+	R                  []uint64         // Word registers available during a host call.
+	P                  []unsafe.Pointer // Pointer registers available during a host call.
 	usedR, usedP       int
 	native             *linkedNative
 	hostCaller, hostPC int

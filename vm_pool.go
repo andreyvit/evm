@@ -36,7 +36,10 @@ func (vm *VM) prepareRecordLists() {
 	}
 }
 
-// SetBudget starts a new allowance. Zero quotas are unlimited.
+// SetBudget replaces the budget on an idle, acquired VM and starts its clock.
+// A zero allocation allowance uses its hard limit, if any. Zero step and
+// output quotas are unlimited. Zero stack and register limits use VM defaults.
+// SetBudget panics during execution or after [VM.Release].
 func (vm *VM) SetBudget(l Limits) {
 	if vm.running || vm.baseContext == nil {
 		panic("SetBudget requires an idle acquired VM")

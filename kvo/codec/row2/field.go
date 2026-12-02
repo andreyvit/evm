@@ -16,6 +16,7 @@ import (
 // float64 wire encoding, while runtime values retain float32 bits.
 type Encoding uint8
 
+// Field encodings select how a logical value is represented in a row.
 const (
 	Word Encoding = iota
 	Signed
@@ -24,6 +25,7 @@ const (
 	Timestamp
 )
 
+// String returns the diagnostic name of the encoding.
 func (e Encoding) String() string {
 	switch e {
 	case Word:
@@ -58,7 +60,12 @@ func payloadField(b []byte) Field {
 	}
 	return Field{unsafe.SliceData(b), uint64(len(b))}
 }
+
+// IsZero reports whether the field carries a zero word or an empty payload.
 func (v Field) IsZero() bool { return v.num == 0 }
+
+// Payload returns the borrowed bytes for a payload field. A nonzero inline word has no
+// payload.
 func (v Field) Payload() []byte {
 	if v.ptr == nil {
 		if v.num != 0 {
@@ -68,7 +75,11 @@ func (v Field) Payload() []byte {
 	}
 	return unsafe.Slice(v.ptr, int(v.num))
 }
+
+// Container interprets the payload as an already trusted nested row.
 func (v Field) Container() View { return Trusted(v.Payload()) }
+
+// Decode interprets the stored field using its model's scalar encoding.
 func (v Field) Decode(enc Encoding) values.Value {
 	if enc == Timestamp && v.ptr != nil && v.num > 8 {
 		b := v.Payload()
@@ -196,6 +207,7 @@ func readTail(b []byte) (uint64, []byte) {
 	panic(ErrFormat)
 }
 
+// Codec errors distinguish invalid input, incompatible operations, and size limits.
 var (
 	ErrFormat = errors.New("row2: invalid row")
 	ErrLayout = errors.New("row2: invalid layout")
@@ -207,7 +219,10 @@ var (
 	ErrIndex  = errors.New("row2: index out of bounds")
 )
 
+// MaxEntries limits the number of entries in one container.
 const MaxEntries = 1 << 20
+
+// MaxBytes limits the encoded size of one container.
 const MaxBytes = 64 << 20
 
 // PayloadSize bounds a scalar or immutable byte-span payload before encoding.

@@ -1,5 +1,7 @@
 # Scalar scratch-register experiment
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm.svg)](https://pkg.go.dev/github.com/andreyvit/evm)
+
 This directory contains the harnesses used to evaluate whether keeping hot loop
 variables in local Go registers speeds up EVM loops. Hand-written schedules
 exist only in temporary benchmark overlays for `Price`, `Mandelbrot`, and

@@ -99,6 +99,8 @@ func (r recordView) Snapshot() row2.View {
 	r.plan.emit(&w, r.objectValue(), 0, "", row2.Compact2, true, 0)
 	return row2.Trusted(w.BytesWritten())
 }
+
+// Snapshot returns a row2 view of the editor's current state.
 func (e *Editor) Snapshot() row2.View {
 	e.checkAttached()
 	if e.wire != nil {
@@ -319,7 +321,9 @@ func (r recordView) Edit() *Editor {
 }
 
 // Changes counts assignments that changed a MessagePack or native record.
-func (e *Editor) Changes() uint64     { return e.changes }
+func (e *Editor) Changes() uint64 { return e.changes }
+
+// NativeModel returns the model supplied by the native binding, if present.
 func (e *Editor) NativeModel() *Model { return e.view.NativeModel() }
 
 // Packed exposes the codec editor. Direct codec writes bypass attached child

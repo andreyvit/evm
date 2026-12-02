@@ -116,13 +116,17 @@ func (l ListCell) expand(e *collectionRepresentation) ListValue {
 	}
 	return ListValue{data: data, plan: e.plan, kind: e.kind, encoding: e.encoding}
 }
+
+// Len returns the element count of the borrowed collection.
 func (l ListCell) Len() int { return l.expand(l.representation()).Len() }
 
 // Value transports a borrowed collection in one shared cell without boxing.
 func (l ListCell) Value() values.Value { return l.value }
 
 // Iter builds local traversal state; the cell itself stays 16 bytes.
-func (l ListCell) Iter() ListValueIterator   { return l.expand(l.representation()).Iter() }
+func (l ListCell) Iter() ListValueIterator { return l.expand(l.representation()).Iter() }
+
+// At retrieves an element by zero-based index.
 func (l ListCell) At(index int) values.Value { return l.expand(l.representation()).At(index) }
 
 // TryListCell checks that v belongs to the collection representation registry.
@@ -139,6 +143,8 @@ func tryListCell(v values.Value, elem AnyType) (ListCell, bool) {
 	}
 	return ListCell{v}, true
 }
+
+// ListCellFromValue interprets a VM value as a collection cell.
 func ListCellFromValue(v values.Value) ListCell {
 	l, ok := TryListCell(v)
 	if !ok {
@@ -155,6 +161,7 @@ type ListAccess struct {
 	access *collectionAccess
 }
 
+// Get resolves the bound list property as a collection cell.
 func (a *ListAccess) Get(r Record) ListCell { return a.access.wrap(r.ListValue(a.code)) }
 
 // Records views an object list without serialization, preserving missing elements.

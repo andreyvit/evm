@@ -1,5 +1,7 @@
 # Upstream `html/template` copy
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm/gox.svg)](https://pkg.go.dev/github.com/andreyvit/evm/gox)
+
 Copied from Go 1.27.3 `src/html/template` (BSD-3-Clause; see `LICENSE`).
 
 **Local changes:**

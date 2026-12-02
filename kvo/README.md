@@ -1,5 +1,7 @@
 # KVO
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm/kvo.svg)](https://pkg.go.dev/github.com/andreyvit/evm/kvo)
+
 KVO gives you typed data records with a single API across every storage format.
 You declare a model once as a list of typed properties with stable numeric
 codes. After that, reading and editing a record works the same way whether its

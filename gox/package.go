@@ -24,6 +24,8 @@ import (
 func CompileSources(sources map[string]string, packages ...evm.Package) (*Template, error) {
 	return Options{}.CompileSources(sources, packages...)
 }
+
+// CompileSources compiles Go and GoX files together with these options.
 func (options Options) CompileSources(sources map[string]string, packages ...evm.Package) (*Template, error) {
 	return options.compileSources("", sources, packages...)
 }
@@ -33,6 +35,9 @@ func (options Options) CompileSources(sources map[string]string, packages ...evm
 func CompileFiles(entry string, sources map[string]string, packages ...evm.Package) (*Template, error) {
 	return Options{}.CompileFiles(entry, sources, packages...)
 }
+
+// CompileFiles compiles the package and selects its default renderer by function name or
+// filename.
 func (options Options) CompileFiles(entry string, sources map[string]string, packages ...evm.Package) (*Template, error) {
 	return options.compileSources(entry, sources, packages...)
 }

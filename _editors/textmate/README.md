@@ -1,5 +1,7 @@
 # GoX syntax highlighting
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm/gox.svg)](https://pkg.go.dev/github.com/andreyvit/evm/gox)
+
 Syntax highlighting for `.gox` templates covering Go, HTML tags,
 interpolations, YAML frontmatter, JavaScript, and CSS—reusing your editor's
 built-in grammars for each embedded language.

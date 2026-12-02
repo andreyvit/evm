@@ -1,5 +1,7 @@
 # GoX for Zed
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm/gox.svg)](https://pkg.go.dev/github.com/andreyvit/evm/gox)
+
 Automatic syntax highlighting for `.gox` files in Zed. The
 [GoX Tree-sitter grammar](../tree-sitter-gox) extends Tree-sitter Go with
 markup tags and interpolation, highlighting frontmatter as YAML and `<script>`

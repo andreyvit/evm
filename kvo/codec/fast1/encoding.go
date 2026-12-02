@@ -46,6 +46,7 @@ func unpackKindOffsetSize(packed uint64) (kind objectKind, off, size uint32) {
 	return
 }
 
+// HexString formats packed words as hexadecimal text for inspection.
 func HexString(data []uint64) string {
 	var buf strings.Builder
 	for i, w := range data {

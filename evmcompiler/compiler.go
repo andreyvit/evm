@@ -10,19 +10,24 @@ import (
 	"github.com/andreyvit/evm"
 )
 
+// MaxSourceSize limits the size of guest source accepted by the compiler, in bytes.
 const MaxSourceSize = 1 << 20
 
+// Diagnostic pairs a compiler message with its source location.
 type Diagnostic struct {
 	Position evm.SourcePosition
 	Message  string
 }
 
+// Error formats compiler diagnostics for display.
 func (d Diagnostic) Error() string {
 	return fmt.Sprintf("%s:%d:%d: %s", d.Position.File, d.Position.Line, d.Position.Column, d.Message)
 }
 
+// Diagnostics contains the errors reported for one compilation.
 type Diagnostics []Diagnostic
 
+// Error formats compiler diagnostics for display.
 func (d Diagnostics) Error() string {
 	lines := make([]string, len(d))
 	for i, e := range d {
@@ -58,6 +63,8 @@ func (o Options) Compile(filename, source string, packages ...evm.Package) (m *e
 func CompileFiles(sources map[string]string, packages ...evm.Package) (*evm.Module, error) {
 	return Options{}.CompileFiles(sources, packages...)
 }
+
+// CompileFiles compiles one package from named source files using these options.
 func (o Options) CompileFiles(sources map[string]string, packages ...evm.Package) (m *evm.Module, err error) {
 	defer CatchInternalError(&err)
 	m, err = compileTypedFiles(sources, throwaway(packages), o)

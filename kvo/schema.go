@@ -13,6 +13,8 @@ import (
 	"github.com/andreyvit/evm/nativebind"
 )
 
+// Schema holds the models and stable property codes shared by related records. Build the
+// schema before binding records.
 type Schema struct {
 	TPropCode AnyType
 
@@ -24,6 +26,7 @@ type Schema struct {
 	sparseProps map[PropCode]PropImpl
 }
 
+// NewSchema creates an empty schema with its own property-code type.
 func NewSchema() *Schema {
 	sch := &Schema{}
 	sch.TPropCode = NewIntType("prop", func(fc *FmtContext, key uint64) string {
@@ -47,12 +50,15 @@ func (schema *Schema) Models() []*Model {
 	return models
 }
 
+// PropByCode looks up a property by its stored code and returns nil if it is unknown.
 func (schema *Schema) PropByCode(code PropCode) PropImpl {
 	if code >= densePropLimit {
 		return schema.sparseProps[code]
 	}
 	return denseMapGet(schema.propsByCode, code)
 }
+
+// MustPropByCode looks up a property and panics if the code is unknown.
 func (schema *Schema) MustPropByCode(code PropCode) PropImpl {
 	prop := schema.PropByCode(code)
 	if prop == nil {
@@ -98,6 +104,8 @@ func (schema *Schema) addProp(prop PropImpl) {
 // RuntimePropBase reserves the upper half of the property namespace for runtime fields.
 const RuntimePropBase uint64 = 1 << 63
 
+// PropCode identifies the same property across records and storage formats. Zero and the
+// runtime range are reserved.
 type PropCode = uint64
 
 // PropertyCode is shared by typed property references and schema declarations.
@@ -119,6 +127,7 @@ func CodeOf(prop any) PropCode {
 	panic(fmt.Sprintf("kvo: expected a property reference or code, got %T (%v)", prop, prop))
 }
 
+// PropImpl describes a property's name, code, and logical value type.
 type PropImpl interface {
 	Name() string
 	FullName() string
@@ -128,6 +137,7 @@ type PropImpl interface {
 	ValueKind() ValueKind
 }
 
+// Prop holds the shared declaration of one named schema property.
 type Prop struct {
 	defaultFlags PropFlag
 	name         string
@@ -137,6 +147,7 @@ type Prop struct {
 	schema       *Schema
 }
 
+// NewProp registers a property. Its code and name must be unique in the schema.
 func NewProp(schema *Schema, code PropCode, name string, typ AnyType, build func(b *PropBuilder)) PropCode {
 	p := &Prop{
 		code:   code,
@@ -153,23 +164,38 @@ func NewProp(schema *Schema, code PropCode, name string, typ AnyType, build func
 	return code
 }
 
-func (p *Prop) Name() string         { return p.name }
-func (p *Prop) FullName() string     { return p.name }
-func (p *Prop) Code() PropCode       { return p.code }
-func (p *Prop) AnyType() AnyType     { return p.typ }
+// Name returns the registered name.
+func (p *Prop) Name() string { return p.name }
+
+// FullName returns the registered property name including its namespace.
+func (p *Prop) FullName() string { return p.name }
+
+// Code returns the stable numeric property identifier.
+func (p *Prop) Code() PropCode { return p.code }
+
+// AnyType returns the property's logical type.
+func (p *Prop) AnyType() AnyType { return p.typ }
+
+// ValueKind returns the storage category of the property's type.
 func (p *Prop) ValueKind() ValueKind { return p.typ.ValueKind() }
-func (p *Prop) TypeModel() *Model    { return p.typ.Model() }
+
+// TypeModel returns the model associated with the property's type, when present.
+func (p *Prop) TypeModel() *Model { return p.typ.Model() }
 
 // PropBuilder supplies declaration defaults shared by every model using a property.
 type PropBuilder struct{ Flags PropFlag }
 
+// DefaultFlags returns the flags applied when adding this property to a model.
 func (p *Prop) DefaultFlags() PropFlag { return p.defaultFlags }
 
+// ModelDefinition lists the property instances of a model.
 type ModelDefinition struct {
 	Name  string
 	Props []*PropInstance
 }
 
+// Model describes which schema properties belong to a record type and how their names
+// resolve.
 type Model struct {
 	primaryKey     PropImpl
 	schema         *Schema
@@ -190,6 +216,7 @@ type Model struct {
 	selectors      []string
 }
 
+// PropInstance describes one property's placement and flags in a particular model.
 type PropInstance struct {
 	Flags    PropFlag
 	Prop     PropImpl
@@ -200,10 +227,13 @@ type PropInstance struct {
 	denseIndex int
 }
 
+// PropInstance returns pi.
 func (pi *PropInstance) PropInstance() *PropInstance {
 	return pi
 }
 
+// NewModel registers the entity type's model after build selects its properties. Each
+// entity type can have only one model.
 func NewModel(schema *Schema, entityType *EntityType, build func(b *ModelBuilder)) *Model {
 	name := entityType.name
 	if name == "" {
@@ -251,10 +281,12 @@ func NewModel(schema *Schema, entityType *EntityType, build func(b *ModelBuilder
 // RowName is an optional virtual row type name; it does not change stored identity.
 func (model *Model) RowName() string { return model.rowName }
 
+// Name returns the registered name.
 func (model *Model) Name() string {
 	return model.name
 }
 
+// Type returns the model's logical entity type.
 func (model *Model) Type() AnyType {
 	return model.entityType
 }
@@ -271,6 +303,7 @@ func (model *Model) mustPropInstanceByCode(key uint64) *PropInstance {
 	return pi
 }
 
+// AllProps returns the model's declared properties.
 func (model *Model) AllProps() []PropImpl {
 	res := make([]PropImpl, len(model.props))
 	for i, pi := range model.props {
@@ -279,10 +312,12 @@ func (model *Model) AllProps() []PropImpl {
 	return res
 }
 
+// MustPropByCode looks up a property and panics if the code is unknown.
 func (model *Model) MustPropByCode(key uint64) PropImpl {
 	return model.mustPropInstanceByCode(key).Prop
 }
 
+// PropByCode looks up a property by its stored code and returns nil if it is unknown.
 func (model *Model) PropByCode(key uint64) PropImpl {
 	if pi := model.propsByCode[key]; pi != nil {
 		return pi.Prop
@@ -325,6 +360,7 @@ func isPropSelector(name string) bool {
 	return name != "_" && token.IsIdentifier(name)
 }
 
+// ModelBuilder selects properties and their names while [NewModel] builds a model.
 type ModelBuilder struct {
 	model *Model
 }
@@ -332,10 +368,12 @@ type ModelBuilder struct {
 // SetRowName overrides the generated row type name for this model.
 func (b *ModelBuilder) SetRowName(name string) { b.model.rowName = name }
 
+// PropOption configures a property within a model.
 type PropOption interface {
 	markerIsPropOption()
 }
 
+// PropFlag selects storage and presence options for a model property.
 type PropFlag int
 
 func (PropFlag) markerIsPropOption() {}
@@ -343,6 +381,7 @@ func (PropFlag) markerIsPropOption() {}
 // ErrPropOption identifies an invalid property option, a schema declaration error.
 var ErrPropOption = errors.New("kvo: invalid property option")
 
+// Property flags select dense layout or mark a property as required.
 const (
 	PropDense PropFlag = 1 << iota
 	PropRequired
@@ -367,8 +406,10 @@ type namedProperty struct {
 	name string
 }
 
+// Name returns the registered name.
 func (p namedProperty) Name() string { return p.name }
 
+// LocalID identifies a property within a model.
 type LocalID uint64
 
 // Inline includes another model's properties directly, preserving names and

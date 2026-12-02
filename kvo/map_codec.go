@@ -24,14 +24,19 @@ type MapCodec[K comparable, V any] struct {
 	encodeMessagePack func(*nativePlan, V) []byte
 }
 
+// MapPropRef binds a schema property to typed dictionary access.
 type MapPropRef[K comparable, V any] struct {
 	*PropRef[Map[K, V]]
 	codec *MapCodec[K, V]
 }
 
-func (c *MapCodec[K, V]) Type() *MapType           { return c.typ }
+// Type returns the logical dictionary type.
+func (c *MapCodec[K, V]) Type() *MapType { return c.typ }
+
+// Codec returns the key and value conversion rules for this property.
 func (p *MapPropRef[K, V]) Codec() *MapCodec[K, V] { return p.codec }
 
+// NewMapCodec binds key and value codecs to an existing map type.
 func NewMapCodec[K comparable, V any](typ *MapType, key values.Codec[K], value values.Codec[V]) *MapCodec[K, V] {
 	checkCodec(typ.ItemType(), value)
 	return newMapCodec(typ, key, value)
@@ -127,6 +132,7 @@ func (p *MapPropRef[K, V]) FromMap(m map[K]V) Map[K, V] {
 	return p.codec.view(ListValue{data: v, encoding: Encoding(p.codec.typ.ItemType()), kind: compactRepresentation})
 }
 
+// NewRecordMapCodec constructs a dictionary codec whose values are model records.
 func NewRecordMapCodec[K comparable](typ *MapType, key values.Codec[K]) *MapCodec[K, Record] {
 	entity, ok := typ.ItemType().(*EntityType)
 	if !ok {
@@ -162,6 +168,8 @@ func NewRecordMapCodec[K comparable](typ *MapType, key values.Codec[K]) *MapCode
 	}
 	return c
 }
+
+// NewRecordMapProp declares a record-valued dictionary property and returns its accessor.
 func NewRecordMapProp[K comparable](schema *Schema, code uint64, name string, typ *MapType, key values.Codec[K]) *MapPropRef[K, Record] {
 	return NewRecordMapCodec(typ, key).Prop(schema, code, name)
 }

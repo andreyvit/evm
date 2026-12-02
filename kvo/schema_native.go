@@ -32,6 +32,7 @@ type NativeStruct struct {
 	fields []NativeField
 }
 
+// Type returns the bound native Go type.
 func (n *NativeStruct) Type() reflect.Type { return n.typ }
 
 // Fields returns a copy, so a binding compiler cannot modify shared schema data.

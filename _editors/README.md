@@ -1,5 +1,7 @@
 # GoX editor support
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm/gox.svg)](https://pkg.go.dev/github.com/andreyvit/evm/gox)
+
 Syntax highlighting for `.gox` templates across seven editors: Zed, Vim,
 Neovim, VS Code, TextMate, Sublime Text, and Helix. Every grammar reuses your
 editor's native Go highlighting, highlights frontmatter as YAML, and switches

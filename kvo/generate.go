@@ -56,6 +56,8 @@ func (b *Binding) fingerprint() string {
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
+
+// WithGenerated returns a copy configured to select generated accessors according to mode.
 func (b Binding) WithGenerated(g *Generated, mode nativebind.Mode) *Binding {
 	var fp string
 	if g != nil {

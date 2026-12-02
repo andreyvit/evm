@@ -17,6 +17,8 @@ func JSONValue(v any) values.Value {
 	}
 	return values.Bytes(raw)
 }
+
+// DecodeJSON reads the encoded value as Go JSON data.
 func DecodeJSON(v values.Value, dst any) {
 	raw := v.AsBytes()
 	if len(raw) == 0 {

@@ -1,5 +1,7 @@
 # Source-defined host bindings
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm/evmbind.svg)](https://pkg.go.dev/github.com/andreyvit/evm/evmbind)
+
 `evmbind.New(guestPath, source, options)` builds a script-facing schema directly
 from a Go package's own source files. Supply the source as an `fs.FS`
 containing the package's `.go` files—usually through `//go:embed`:

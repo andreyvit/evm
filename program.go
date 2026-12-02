@@ -17,6 +17,8 @@ import (
 	"github.com/andreyvit/evm/values"
 )
 
+// Signature lists the guest parameter and result types in source order. Type identity
+// matters when looking up a callable.
 type Signature struct{ Params, Results []*values.Type }
 
 // Layout allocates V pairs first, then independent R and P slots. Slots retains
@@ -26,6 +28,8 @@ type Layout struct {
 	RCount, PCount int
 }
 
+// LayoutOf assigns register slots to the supplied types. Pair values occupy matching word
+// and pointer slots.
 func LayoutOf(types []*values.Type) (Layout, error) {
 	if len(types) > 65535 {
 		return Layout{}, fmt.Errorf("too many values in signature")
@@ -81,6 +85,7 @@ type SourceBranch struct {
 	Inverted bool
 }
 
+// Function holds the bytecode, signature, and source positions of one compiled function.
 type Function struct {
 	// CapturesVerifiedForConcurrency reports whether the compiler verified use of the
 	// bound receiver and closure captures for concurrent calls.
@@ -114,6 +119,8 @@ type Function struct {
 	// either, every instruction has the zero position.
 	Positions []SourcePosition
 }
+
+// Import describes an external symbol that the linker must resolve against a host package.
 type Import struct {
 	TypeArgs      []*values.Type
 	Ownership     *OwnershipEffects
@@ -125,6 +132,8 @@ type Import struct {
 // JSONTypes identifies the concrete types a KVO JSON value can produce.
 type JSONTypes struct{ Boolean, Integer, Unsigned, Float, String, Array, Object uint32 }
 
+// Module is the output of compilation or assembly. Link it against the packages used to
+// compile it before running any function.
 type Module struct {
 	JSONTypes JSONTypes
 	// NoOptimization disables optional linker rewrites. The compiler sets this for debug modules.
@@ -213,6 +222,8 @@ func (c *VM) Value(slot int) values.Value { return values.Value{R: c.R[slot], P:
 // SetValue writes a V pair into a result slot whose external type uses both banks.
 func (c *VM) SetValue(slot int, v values.Value) { c.R[slot], c.P[slot] = v.R, v.P }
 
+// Native implements a guest call in Go. Read arguments and write results through the
+// supplied VM.
 type Native func(*VM) error
 
 // LinkName identifies the function in imports and disassembly.
@@ -223,6 +234,7 @@ func (f *ExternalFunction) LinkName() string {
 	return f.Name
 }
 
+// ExternalFunction binds a guest declaration to a native implementation.
 type ExternalFunction struct {
 	// Instantiate binds a generic source declaration for concrete type arguments.
 	// The returned binding must have a concrete signature and no Instantiate hook.
@@ -255,6 +267,8 @@ type SharedType struct {
 // SourceFile is one Go source file in a virtual package. Imports are file-local.
 type SourceFile struct{ Name, Text string }
 
+// Package describes a virtual import available to guest source. Supply the same
+// declarations to the compiler and linker.
 type Package struct {
 	// ConcurrentCallbackParams lists the zero-based indexes of callback parameters
 	// the host may invoke concurrently. Keys are function names or Receiver.Method.
@@ -282,6 +296,7 @@ type Package struct {
 	Values     []ExternalValue
 }
 
+// HasSource reports whether this package supplies guest source text or named files.
 func (p Package) HasSource() bool { return p.Source != "" || len(p.SourceFiles) != 0 }
 
 // Sources returns files in declaration order without sharing the input slice.
@@ -497,6 +512,8 @@ func sameSignature(a, b Signature) bool {
 // The linker owns this value and must publish any mutable contents safely.
 func (p *Program) HostData() any { return p.hostData }
 
+// Link resolves a module against host packages and returns a program ready for concurrent
+// use.
 func Link(m *Module, packages ...Package) (*Program, error) {
 	return LinkWithHostData(m, nil, packages...)
 }

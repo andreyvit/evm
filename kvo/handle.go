@@ -213,9 +213,17 @@ func spanRecord(s *representationSet, kind representationKind, data []byte) Reco
 	}
 	return s.value(kind, unsafe.Pointer(unsafe.SliceData(data)), uint32(len(data)))
 }
-func Encoded(v row2.View) Record                    { return wireRecord(&unmodeledRepresentations, v) }
-func (b *Binding) Encoded(v row2.View) Record       { return wireRecord(b.representations, v) }
-func (b *Binding) MessagePack(raw []byte) Record    { return planMessagePack(b.root, raw) }
+
+// Encoded opens a row2 view without a schema or native binding.
+func Encoded(v row2.View) Record { return wireRecord(&unmodeledRepresentations, v) }
+
+// Encoded opens a record backed by a row2 view.
+func (b *Binding) Encoded(v row2.View) Record { return wireRecord(b.representations, v) }
+
+// MessagePack opens the MessagePack bytes using the binding's field mapping.
+func (b *Binding) MessagePack(raw []byte) Record { return planMessagePack(b.root, raw) }
+
+// MessagePack opens the MessagePack bytes using the projection's field mapping.
 func (p *Projection) MessagePack(raw []byte) Record { return planMessagePack(p.root, raw) }
 func planMessagePack(p *nativePlan, raw []byte) Record {
 	if p.msgFallback || p.hasMessagePackInlineAlias(msgpack.Trusted(raw)) {
@@ -223,7 +231,11 @@ func planMessagePack(p *nativePlan, raw []byte) Record {
 	}
 	return spanRecord(p.representations, messagePackRepresentation, raw)
 }
-func (b *Binding) Record(ptr reflect.Value) Record    { return planRecord(b.root, ptr) }
+
+// Record views the supplied pointer to the bound Go struct.
+func (b *Binding) Record(ptr reflect.Value) Record { return planRecord(b.root, ptr) }
+
+// Record views the supplied pointer to the bound Go struct.
 func (p *Projection) Record(ptr reflect.Value) Record { return planRecord(p.root, ptr) }
 func planRecord(p *nativePlan, ptr reflect.Value) Record {
 	if ptr.Kind() != reflect.Pointer || ptr.Type().Elem() != p.typ {
@@ -232,6 +244,7 @@ func planRecord(p *nativePlan, ptr reflect.Value) Record {
 	return p.representations.value(nativeRepresentation, ptr.UnsafePointer(), 0)
 }
 
+// GetValue reads a property by numeric code using its model encoding.
 func (r Record) GetValue(key uint64) values.Value {
 	if r.value.P == nil {
 		return values.Value{}
@@ -239,11 +252,19 @@ func (r Record) GetValue(key uint64) values.Value {
 	e := r.representation()
 	return e.get(e, r.value.P, r.value.Auxiliary(), key)
 }
+
+// Missing reports whether the handle refers to no record.
 func (r Record) Missing() bool { return r.value.P == nil }
+
+// GetAs reads a numeric property using the supplied wire encoding.
 func (r Record) GetAs(key uint64, enc row2.Encoding) values.Value {
 	return r.expanded().GetAs(key, enc)
 }
+
+// Has reports whether the field is present, including a stored zero value.
 func (r Record) Has(key uint64) bool { return r.expanded().Has(key) }
+
+// Child follows a path step to a nested record.
 func (r Record) Child(step row2.Step) Record {
 	child := r.expanded().Child(step).compact()
 	if r.OwnsData() {
@@ -251,6 +272,8 @@ func (r Record) Child(step row2.Step) Record {
 	}
 	return child
 }
+
+// Snapshot returns a row2 view of the current record.
 func (r Record) Snapshot() row2.View { return r.expanded().Snapshot() }
 
 // Model returns the logical model independently of native binding or encoding.
@@ -300,6 +323,8 @@ func (p *Projection) DecodeProperty(dst reflect.Value, r Record, key uint64) {
 	}
 }
 
+// TryDecodeProperty decodes just the property identified by key into its native
+// destination.
 func (p *Projection) TryDecodeProperty(dst reflect.Value, r Record, key uint64) error {
 	return p.root.decodeProperty(dst, r, key)
 }
@@ -319,8 +344,12 @@ func (p *nativePlan) decodeProperty(dst reflect.Value, r Record, key uint64) (er
 
 // NativeFieldIndex resolves a direct Go field at table setup. It returns -1
 // for a property inside an inlined struct, which cannot be the table key field.
-func (b *Binding) NativeFieldIndex(key uint64) int    { return b.root.field(key).index }
+func (b *Binding) NativeFieldIndex(key uint64) int { return b.root.field(key).index }
+
+// NativeFieldIndex resolves a property code to its bound Go struct field index.
 func (p *Projection) NativeFieldIndex(key uint64) int { return p.root.field(key).index }
+
+// NativeModel returns the model from the record's native binding, or nil if it has none.
 func (r Record) NativeModel() *Model {
 	if r.value == (values.Value{}) {
 		return nil
@@ -330,8 +359,12 @@ func (r Record) NativeModel() *Model {
 	}
 	return nil
 }
+
+// NativeType returns the VM type supplied by the native record representation.
 func (r Record) NativeType() *values.Type { return r.expanded().NativeType() }
-func (r Record) Native() any              { return r.expanded().Native() }
+
+// Native returns the Go representation provided by the native binding.
+func (r Record) Native() any { return r.expanded().Native() }
 
 // NativePointer returns the live pointer of a native-backed record, including
 // a typed nil pointer. Other representations return nil without decoding.
@@ -346,7 +379,11 @@ func (r Record) NativePointer() any {
 	return reflect.NewAt(e.plan.typ, r.value.P).Interface()
 }
 
+// Edit opens an editor. Edits to a native struct change that struct; edits to encoded rows
+// can be read back from the editor.
 func (r Record) Edit() *Editor { return r.expanded().Edit() }
+
+// WithModel returns a handle interpreted with the specified model.
 func (r Record) WithModel(m *Model) Record {
 	if r.value != (values.Value{}) {
 		e := r.representation()
@@ -360,6 +397,8 @@ func (r Record) WithModel(m *Model) Record {
 	}
 	return result
 }
+
+// Fast keeps Fast2 storage when available and otherwise uses [Record.Fastest].
 func (r Record) Fast() Record {
 	if r.Missing() {
 		return r
@@ -370,6 +409,8 @@ func (r Record) Fast() Record {
 	}
 	return r.Fastest()
 }
+
+// Fastest materializes the native representation when bound, or indexed memory otherwise.
 func (r Record) Fastest() Record {
 	if r.Missing() {
 		return r
@@ -380,6 +421,8 @@ func (r Record) Fastest() Record {
 	}
 	return r.expanded().Fastest().compact()
 }
+
+// OwnsData reports whether the record can outlive its borrowed input.
 func (r Record) OwnsData() bool {
 	if r.Missing() {
 		return true
@@ -387,6 +430,7 @@ func (r Record) OwnsData() bool {
 	k := r.representation().kind
 	return k == nativeRepresentation || k == memoryRepresentation || k >= ownedFastRepresentation
 }
+
 func (r Record) markOwned() Record {
 	if r.Missing() || r.OwnsData() {
 		return r
@@ -406,6 +450,9 @@ func (r Record) Own() Record {
 	r.value.P = unsafe.Pointer(unsafe.SliceData(data))
 	return r.markOwned()
 }
+
+// GetOwnedString reads a string property and detaches it from borrowed record storage when
+// necessary.
 func (r Record) GetOwnedString(key uint64) values.Value {
 	v := r.GetValue(key)
 	if !r.OwnsData() {
@@ -423,6 +470,8 @@ func (r Record) ToJSON(model *Model, options JSONOptions) map[string]any {
 	return v
 }
 
+// TryToJSON converts the record to a JSON object using the model and reports conversion
+// errors.
 func (r Record) TryToJSON(model *Model, options JSONOptions) (out map[string]any, err error) {
 	defer func() {
 		if p := recover(); p != nil {

@@ -58,6 +58,7 @@ func (r Record) ListValue(key uint64) ListValue {
 
 func (l ListValue) native() reflect.Value { return reflect.NewAt(l.plan.typ, l.data.P).Elem() }
 
+// Missing reports whether there is a stored list value.
 func (l ListValue) Missing() bool {
 	if l.plan != nil && l.plan.typ.Kind() == reflect.Array {
 		return false
@@ -76,6 +77,7 @@ func (l ListValue) Missing() bool {
 	}
 }
 
+// Len returns the number of elements in the list.
 func (l ListValue) Len() int {
 	if l.plan != nil && l.plan.typ.Kind() == reflect.Array {
 		return l.plan.typ.Len()
@@ -128,6 +130,7 @@ type ListValueIterator struct {
 	index int
 }
 
+// Iter starts a traversal of the borrowed list.
 func (l ListValue) Iter() ListValueIterator {
 	it := ListValueIterator{list: l}
 	if l.data.P == nil {
@@ -144,6 +147,8 @@ func (l ListValue) Iter() ListValueIterator {
 	}
 	return it
 }
+
+// Next yields the next element and returns false at the end.
 func (it *ListValueIterator) Next() (values.Value, bool) {
 	l := &it.list
 	if l.data.P == nil && l.Len() == 0 {

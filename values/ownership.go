@@ -14,6 +14,7 @@ type OwnershipBudget interface {
 // needs an explicit contract; a shallow copy is not generally sufficient.
 type OwnFunc func(Value, OwnershipBudget) (Value, error)
 
+// NewOwnedType creates a distinct type identity with a required ownership-copy operation.
 func NewOwnedType(name string, repr Repr, own OwnFunc) *Type {
 	if own == nil {
 		panic("values: missing ownership operation")
@@ -22,7 +23,12 @@ func NewOwnedType(name string, repr Repr, own OwnFunc) *Type {
 	t.own = own
 	return t
 }
+
+// CanOwn reports whether the type supplies an operation to retain borrowed values.
 func (t *Type) CanOwn() bool { return t != nil && t.own != nil }
+
+// Own invokes the type's ownership operation, charging copies to b. The type must support
+// ownership.
 func (t *Type) Own(v Value, b OwnershipBudget) (Value, error) {
 	if t.own == nil {
 		panic("values: type has no ownership operation")

@@ -6,13 +6,18 @@ import (
 	"math"
 )
 
+// ErrFormat identifies invalid or truncated MessagePack.
 var ErrFormat = errors.New("invalid MessagePack value")
+
+// ErrDepth reports that a value exceeds the parser's nesting limit.
 var ErrDepth = errors.New("MessagePack nesting exceeds 256")
 
 // View borrows one encoded MessagePack value. It never constructs a Go object.
 // Trusted is for stored bytes; accessors still check boundaries before reading.
 type View struct{ raw []byte }
 
+// Trusted borrows raw bytes without validating the complete value. Use [TryOpen] for
+// untrusted input.
 func Trusted(raw []byte) View { return View{raw} }
 
 // Open panics on error. Use TryOpen to handle errors explicitly.
@@ -24,6 +29,8 @@ func Open(raw []byte) View {
 	return v
 }
 
+// TryOpen validates exactly one encoded value and rejects trailing bytes. On success the
+// view borrows raw.
 func TryOpen(raw []byte) (v View, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -39,9 +46,15 @@ func TryOpen(raw []byte) (v View, err error) {
 	}
 	return Trusted(raw), nil
 }
-func (v View) Raw() []byte   { return v.raw }
+
+// Raw returns the borrowed bytes including the MessagePack header.
+func (v View) Raw() []byte { return v.raw }
+
+// Missing reports whether the view contains no encoded value.
 func (v View) Missing() bool { return len(v.raw) == 0 }
-func (v View) Nil() bool     { return len(v.raw) == 0 || v.raw[0] == 0xc0 }
+
+// Nil reports whether the value is missing or encodes MessagePack nil.
+func (v View) Nil() bool { return len(v.raw) == 0 || v.raw[0] == 0xc0 }
 func need(b []byte, n int) {
 	if n < 0 || len(b) < n {
 		panic(ErrFormat)
@@ -140,6 +153,8 @@ func skip(b []byte, depth int) int {
 	}
 	return off
 }
+
+// Bytes reads the byte payload without copying it.
 func (v View) Bytes() []byte {
 	if v.Nil() {
 		return nil
@@ -152,6 +167,8 @@ func (v View) Bytes() []byte {
 	need(v.raw, h+n)
 	return v.raw[h : h+n]
 }
+
+// Uint decodes the integer payload as an unsigned word.
 func (v View) Uint() uint64 {
 	if v.Nil() {
 		return 0
@@ -186,7 +203,11 @@ func (v View) Uint() uint64 {
 	}
 	panic(ErrFormat)
 }
+
+// Int interprets the integer payload as a signed value.
 func (v View) Int() int64 { return int64(v.Uint()) }
+
+// Bool reads a MessagePack boolean.
 func (v View) Bool() bool {
 	if v.Nil() {
 		return false
@@ -199,6 +220,8 @@ func (v View) Bool() bool {
 	}
 	panic(ErrFormat)
 }
+
+// Float decodes a floating-point value.
 func (v View) Float() float64 {
 	if v.Nil() {
 		return 0
@@ -286,6 +309,7 @@ type Iterator struct {
 	pairs             bool
 }
 
+// Iter starts a single traversal of the container's elements.
 func (v View) Iter() Iterator {
 	if v.Nil() {
 		return Iterator{}
@@ -301,7 +325,11 @@ func (v View) Iter() Iterator {
 	}
 	return Iterator{v.raw, h, n, pairs}
 }
+
+// Len reports how many entries remain in the iterator.
 func (it *Iterator) Len() int { return it.remaining }
+
+// Next advances to the next entry. It returns false at the end.
 func (it *Iterator) Next() (key, value View, ok bool) {
 	if it.remaining == 0 {
 		return View{}, View{}, false

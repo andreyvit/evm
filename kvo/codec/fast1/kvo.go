@@ -5,17 +5,21 @@ import (
 	"iter"
 )
 
+// Packable exposes the complete packed word sequence for a Fast1 record.
 type Packable interface {
 	// Pack returns ImmutableRecordData of this record. Must return nil if
 	// called on a nil struct pointer.
 	Pack() ImmutableRecordData
 }
 
+// AnyFast1Record gives read access to the root map and packed data.
 type AnyFast1Record interface {
 	AnyRoot() AnyFast1Map
 	Packable
 }
 
+// AnyFast1Map gives read access to keys, word values, and nested maps in either a mutable
+// or immutable record.
 type AnyFast1Map interface {
 	Type() kvo.AnyType
 	IsMissing() bool

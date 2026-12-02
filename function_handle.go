@@ -91,6 +91,8 @@ func signatureText(sig Signature) string {
 	return "func(" + names(sig.Params) + ") (" + names(sig.Results) + ")"
 }
 
+// CheckSignature returns an error if the callable does not match the supplied parameter
+// and result types.
 func (f Callable) CheckSignature(want Signature) error {
 	if f.callTarget == nil {
 		return ErrNilFunction
@@ -124,6 +126,8 @@ func (f Callable) guestValue() values.Value {
 	return values.Value{R: f.number, P: f.captures}
 }
 
+// Value packs the callable for use as a guest function. It checks the destination program
+// and signature. A nil callable produces a zero value.
 func (f *Callable) Value(p *Program, signature Signature) (values.Value, error) {
 	if f == nil || f.callTarget == nil {
 		return values.Value{}, nil
@@ -185,19 +189,29 @@ func (p *Program) Callable(v values.Value) (Callable, error) {
 func (f Callable) AcceptsBorrowedBytes(domain string) bool {
 	return f.callTarget != nil && f.index >= 0 && slices.Contains(f.program.functions[f.index].CallbackByteDomains, domain)
 }
+
+// HasCaptures reports whether the callable carries a closure environment or a bound
+// receiver.
 func (f Callable) HasCaptures() bool { return f.callTarget != nil && f.captures != nil }
+
+// Program returns the program that owns the callable, or nil for a nil function.
 func (f Callable) Program() *Program {
 	if f.callTarget == nil {
 		return nil
 	}
 	return f.program
 }
+
+// Name returns the linked guest function name, or an empty string for a nil or native
+// function.
 func (f Callable) Name() string {
 	if f.callTarget == nil || f.index < 0 {
 		return ""
 	}
 	return f.program.functions[f.index].Name
 }
+
+// Signature returns a copy of the callable's parameter and result lists.
 func (f Callable) Signature() Signature {
 	if f.callTarget == nil {
 		return Signature{}

@@ -33,6 +33,7 @@ type Cache[K comparable, V any] struct {
 	loads map[K]*flight[V]
 }
 
+// NewCache returns an empty cache ready for concurrent use.
 func NewCache[K comparable, V any]() *Cache[K, V] { return new(Cache[K, V]) }
 
 func (c *Cache[K, V]) get(key K) (Entry[V], bool) {
@@ -44,6 +45,7 @@ func (c *Cache[K, V]) get(key K) (Entry[V], bool) {
 	return v.entry, ok
 }
 
+// Get returns the current unexpired entry, or false on a miss.
 func (c *Cache[K, V]) Get(key K) (Entry[V], bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -85,6 +87,8 @@ func (c *Cache[K, V]) Set(key K, value V, expiry time.Time) Entry[V] {
 	return entry
 }
 
+// InvalidateIfCurrent deletes key only if entry is still its current publication. An older
+// loader cannot remove a replacement.
 func (c *Cache[K, V]) InvalidateIfCurrent(key K, entry Entry[V]) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

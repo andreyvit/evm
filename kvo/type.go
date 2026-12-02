@@ -42,6 +42,7 @@ func (cs *typeCodeSet) append(peer typeCodeSet) {
 	}
 }
 
+// Go value constraints for word-sized numeric properties.
 type (
 	IntegerValue interface {
 		~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr
@@ -55,6 +56,8 @@ type (
 	}
 )
 
+// AnyType describes a logical KVO type. Use [SameType] to compare independently
+// constructed collection types.
 type AnyType interface {
 	Name() string
 	String() string
@@ -72,6 +75,7 @@ type AnyType interface {
 	typeCodeSet() typeCodeSet
 }
 
+// AnyScalarType describes a scalar accepted by schema constructors.
 type AnyScalarType interface {
 	AnyType
 }
@@ -82,11 +86,20 @@ func SameType(a, b AnyType) bool {
 	return a != nil && b != nil && a.typeCodeSet() == b.typeCodeSet()
 }
 
+// WordFormatter renders a stored word according to its logical type.
 type WordFormatter = func(fc *FmtContext, v uint64) string
+
+// WordSubtractor computes a difference between two words of the same logical type.
 type WordSubtractor = func(lhs, rhs uint64) uint64
+
+// WordAdder applies addition in the logical type's word representation.
 type WordAdder = func(lhs, rhs uint64) uint64
+
+// WordSigner reports the sign of a word interpreted as the logical type.
 type WordSigner = func(v uint64) int
 
+// WordType describes a scalar stored in one word, with type-specific formatting and
+// arithmetic.
 type WordType struct {
 	nativeType  reflect.Type
 	name        string
@@ -98,39 +111,70 @@ type WordType struct {
 	multiplyInt func(uint64, int64) uint64
 }
 
+// NativeType returns the corresponding Go type.
 func (typ *WordType) NativeType() reflect.Type { return typ.nativeType }
 
-func (typ *WordType) Name() string                                { return typ.name }
-func (typ *WordType) String() string                              { return typ.name }
-func (typ *WordType) Schema() *Schema                             { return nil }
-func (typ *WordType) ValueKind() ValueKind                        { return ValueKindWord }
-func (typ *WordType) ItemType() AnyType                           { return nil }
-func (typ *WordType) typeCodeSet() typeCodeSet                    { return typ.codeSet }
-func (typ *WordType) Model() *Model                               { return nil }
-func (typ *WordType) MapKeyType() AnyType                         { return nil }
-func (typ *WordType) MapProp(key uint64) PropImpl                 { return nil }
-func (typ *WordType) MapValueType(key uint64) AnyType             { return nil }
+// Name returns the logical type name.
+func (typ *WordType) Name() string { return typ.name }
+
+// String returns the logical type name for display.
+func (typ *WordType) String() string { return typ.name }
+
+// Schema returns nil. This scalar type is independent of a schema.
+func (typ *WordType) Schema() *Schema { return nil }
+
+// ValueKind returns the storage category for this type.
+func (typ *WordType) ValueKind() ValueKind { return ValueKindWord }
+
+// ItemType returns nil. This type has no uniform element type.
+func (typ *WordType) ItemType() AnyType        { return nil }
+func (typ *WordType) typeCodeSet() typeCodeSet { return typ.codeSet }
+
+// Model returns nil. This type has no entity model.
+func (typ *WordType) Model() *Model { return nil }
+
+// MapKeyType returns nil. This type has no dictionary keys.
+func (typ *WordType) MapKeyType() AnyType { return nil }
+
+// MapProp returns nil. Only entity types resolve keys to schema properties.
+func (typ *WordType) MapProp(key uint64) PropImpl { return nil }
+
+// MapValueType returns nil. This type has no dictionary values.
+func (typ *WordType) MapValueType(key uint64) AnyType { return nil }
+
+// FormatValue uses the registered formatter to render the stored word.
 func (typ *WordType) FormatValue(fc *FmtContext, v uint64) string { return typ.formatter(fc, v) }
 
+// Add adds two words using the registered addition rule.
 func (typ *WordType) Add(lhs, rhs uint64) uint64 {
 	return typ.adder(lhs, rhs)
 }
+
+// Sub subtracts rhs from lhs using the registered subtraction rule.
 func (typ *WordType) Sub(lhs, rhs uint64) uint64 {
 	return typ.subtractor(lhs, rhs)
 }
+
+// Sign returns the sign of a word using the registered sign rule.
 func (typ *WordType) Sign(v uint64) int {
 	return typ.signer(v)
 }
+
+// MulInt multiplies the word by a signed integer.
 func (typ *WordType) MulInt(lhs uint64, rhs int64) uint64 {
 	if typ.multiplyInt != nil {
 		return typ.multiplyInt(lhs, rhs)
 	}
 	return uint64(int64(lhs) * rhs)
 }
+
+// Neg negates v using the registered subtraction rule.
 func (typ *WordType) Neg(v uint64) uint64 {
 	return typ.subtractor(0, v)
 }
 
+// NewScalarType defines a distinct single-word type using the supplied formatting and
+// arithmetic operations.
 func NewScalarType[T any](name string, formatter WordFormatter, subtractor WordSubtractor, adder WordAdder, signer WordSigner) *WordType {
 	return &WordType{
 		nativeType: reflect.TypeFor[T](),
@@ -161,6 +205,7 @@ func signf(v float64) int {
 	return 0
 }
 
+// NewIntType defines an integer type with a Go formatter and integer arithmetic.
 func NewIntType[T IntegerValue](name string, formatter func(fc *FmtContext, v T) string) *WordType {
 	conv := intScalarConverter[T]{}
 	return NewScalarType[T](name, func(fc *FmtContext, v uint64) string {
@@ -176,12 +221,15 @@ func NewIntType[T IntegerValue](name string, formatter func(fc *FmtContext, v T)
 	})
 }
 
+// NewIntStringerType defines an integer type whose Go String method supplies the display
+// text.
 func NewIntStringerType[T IntegerStringer](name string) *WordType {
 	return NewIntType[T](name, func(fc *FmtContext, v T) string {
 		return v.String()
 	})
 }
 
+// NewFloatType defines a floating-point word type with a Go formatter.
 func NewFloatType[T FloatValue](name string, formatter func(fc *FmtContext, v T) string) *WordType {
 	conv := floatScalarConverter[T]{}
 	typ := NewScalarType[T](name, func(fc *FmtContext, v uint64) string {
@@ -201,6 +249,8 @@ func NewFloatType[T FloatValue](name string, formatter func(fc *FmtContext, v T)
 	return typ
 }
 
+// NewScalarSubtype gives a new logical identity and native Go type to the operations of
+// base.
 func NewScalarSubtype[T any](name string, base *WordType) *WordType {
 	typ := *base
 	typ.nativeType = reflect.TypeFor[T]()
@@ -209,6 +259,8 @@ func NewScalarSubtype[T any](name string, base *WordType) *WordType {
 	return &typ
 }
 
+// NewUnknownTypeWithErrorCode defines a word type that prints the raw hexadecimal value
+// with the supplied diagnostic code.
 func NewUnknownTypeWithErrorCode(errorCode string) *WordType {
 	return NewScalarType[uint64](errorCode, func(fc *FmtContext, v uint64) string {
 		return "0x" + strconv.FormatUint(v, 16) + "::" + errorCode
@@ -221,6 +273,7 @@ func NewUnknownTypeWithErrorCode(errorCode string) *WordType {
 	})
 }
 
+// EntityType identifies a record type within its schema. Attach its model with [NewModel].
 type EntityType struct {
 	nativeTypes []reflect.Type
 	name        string
@@ -229,6 +282,7 @@ type EntityType struct {
 	model       *Model
 }
 
+// NewEntityType declares an entity in schema for use with [NewModel].
 func NewEntityType(schema *Schema, name string, nativeTypes ...reflect.Type) *EntityType {
 	nativeTypes = checkNativeTypes(nativeTypes)
 	return &EntityType{
@@ -239,18 +293,38 @@ func NewEntityType(schema *Schema, name string, nativeTypes ...reflect.Type) *En
 	}
 }
 
-func (typ *EntityType) Name() string                                    { return typ.name }
-func (typ *EntityType) String() string                                  { return typ.name }
-func (typ *EntityType) Schema() *Schema                                 { return typ.schema }
-func (typ *EntityType) ValueKind() ValueKind                            { return ValueKindMap }
-func (typ *EntityType) ItemType() AnyType                               { return nil }
-func (typ *EntityType) typeCodeSet() typeCodeSet                        { return typ.codeSet }
-func (typ *EntityType) MapKeyType() AnyType                             { return typ.schema.TPropCode }
-func (typ *EntityType) FormatValue(fc *FmtContext, value uint64) string { panic("unsupported") }
-func (typ *EntityType) Sub(lhs, rhs uint64) uint64                      { panic("unsupported") }
-func (typ *EntityType) Add(lhs, rhs uint64) uint64                      { panic("unsupported") }
-func (typ *EntityType) Sign(v uint64) int                               { panic("unsupported") }
+// Name returns the logical type name.
+func (typ *EntityType) Name() string { return typ.name }
 
+// String returns the logical type name for display.
+func (typ *EntityType) String() string { return typ.name }
+
+// Schema returns the associated schema, if any.
+func (typ *EntityType) Schema() *Schema { return typ.schema }
+
+// ValueKind returns the storage category for this type.
+func (typ *EntityType) ValueKind() ValueKind { return ValueKindMap }
+
+// ItemType returns nil. This type has no uniform element type.
+func (typ *EntityType) ItemType() AnyType        { return nil }
+func (typ *EntityType) typeCodeSet() typeCodeSet { return typ.codeSet }
+
+// MapKeyType returns the type of a key used to look up an entry.
+func (typ *EntityType) MapKeyType() AnyType { return typ.schema.TPropCode }
+
+// FormatValue panics because EntityType does not support scalar word formatting.
+func (typ *EntityType) FormatValue(fc *FmtContext, value uint64) string { panic("unsupported") }
+
+// Sub panics because EntityType does not support scalar word arithmetic.
+func (typ *EntityType) Sub(lhs, rhs uint64) uint64 { panic("unsupported") }
+
+// Add panics because EntityType does not support scalar word arithmetic.
+func (typ *EntityType) Add(lhs, rhs uint64) uint64 { panic("unsupported") }
+
+// Sign panics because EntityType does not support scalar word arithmetic.
+func (typ *EntityType) Sign(v uint64) int { panic("unsupported") }
+
+// Model returns the attached model and panics if no model has been defined.
 func (typ *EntityType) Model() *Model {
 	if typ.model == nil {
 		panic(fmt.Sprintf("no model defined for entity type %s", typ.name))
@@ -258,14 +332,17 @@ func (typ *EntityType) Model() *Model {
 	return typ.model
 }
 
+// MapProp looks up the schema property for key, or nil if absent.
 func (typ *EntityType) MapProp(key uint64) PropImpl {
 	return typ.model.PropByCode(key)
 }
 
+// MapValueType returns the property type and panics for an unknown property code.
 func (typ *EntityType) MapValueType(key uint64) AnyType {
 	return typ.model.MustPropByCode(key).AnyType()
 }
 
+// MapType describes a dictionary's key and element types.
 type MapType struct {
 	name     string
 	keyType  AnyScalarType
@@ -274,21 +351,47 @@ type MapType struct {
 	codeSet  typeCodeSet
 }
 
-func (typ *MapType) Name() string                                    { return typ.name }
-func (typ *MapType) String() string                                  { return typ.name }
-func (typ *MapType) Schema() *Schema                                 { return typ.schema }
-func (typ *MapType) ValueKind() ValueKind                            { return ValueKindMap }
-func (typ *MapType) ItemType() AnyType                               { return typ.itemType }
-func (typ *MapType) typeCodeSet() typeCodeSet                        { return typ.codeSet }
-func (typ *MapType) Model() *Model                                   { return nil }
-func (typ *MapType) MapKeyType() AnyType                             { return typ.keyType }
-func (typ *MapType) MapProp(key uint64) PropImpl                     { return nil }
-func (typ *MapType) MapValueType(key uint64) AnyType                 { return typ.itemType }
-func (typ *MapType) FormatValue(fc *FmtContext, value uint64) string { panic("unsupported") }
-func (typ *MapType) Sub(lhs, rhs uint64) uint64                      { panic("unsupported") }
-func (typ *MapType) Add(lhs, rhs uint64) uint64                      { panic("unsupported") }
-func (typ *MapType) Sign(v uint64) int                               { panic("unsupported") }
+// Name returns the logical type name.
+func (typ *MapType) Name() string { return typ.name }
 
+// String returns the logical type name for display.
+func (typ *MapType) String() string { return typ.name }
+
+// Schema returns the associated schema, if any.
+func (typ *MapType) Schema() *Schema { return typ.schema }
+
+// ValueKind returns the storage category for this type.
+func (typ *MapType) ValueKind() ValueKind { return ValueKindMap }
+
+// ItemType returns the element type.
+func (typ *MapType) ItemType() AnyType        { return typ.itemType }
+func (typ *MapType) typeCodeSet() typeCodeSet { return typ.codeSet }
+
+// Model returns nil. This type has no entity model.
+func (typ *MapType) Model() *Model { return nil }
+
+// MapKeyType returns the type of a key used to look up an entry.
+func (typ *MapType) MapKeyType() AnyType { return typ.keyType }
+
+// MapProp returns nil. Only entity types resolve keys to schema properties.
+func (typ *MapType) MapProp(key uint64) PropImpl { return nil }
+
+// MapValueType returns the dictionary element type for every key.
+func (typ *MapType) MapValueType(key uint64) AnyType { return typ.itemType }
+
+// FormatValue panics because MapType does not support scalar word formatting.
+func (typ *MapType) FormatValue(fc *FmtContext, value uint64) string { panic("unsupported") }
+
+// Sub panics because MapType does not support scalar word arithmetic.
+func (typ *MapType) Sub(lhs, rhs uint64) uint64 { panic("unsupported") }
+
+// Add panics because MapType does not support scalar word arithmetic.
+func (typ *MapType) Add(lhs, rhs uint64) uint64 { panic("unsupported") }
+
+// Sign panics because MapType does not support scalar word arithmetic.
+func (typ *MapType) Sign(v uint64) int { panic("unsupported") }
+
+// MapOf constructs the logical dictionary type for the supplied keys and elements.
 func MapOf(keyType AnyScalarType, itemType AnyType) *MapType {
 	codeSet := typeCodeSet{typeCodeMap}
 	codeSet.append(keyType.typeCodeSet())
@@ -315,27 +418,55 @@ type ScalarDataType struct {
 	codeSet    typeCodeSet
 }
 
+// MachineStringType is the scalar-data type used for native strings.
 type MachineStringType = ScalarDataType
 
+// NativeType returns the corresponding Go type.
 func (typ *ScalarDataType) NativeType() reflect.Type { return typ.nativeType }
 
-func (typ *ScalarDataType) Name() string                    { return typ.name }
-func (typ *ScalarDataType) String() string                  { return typ.name }
-func (typ *ScalarDataType) Schema() *Schema                 { return nil }
-func (typ *ScalarDataType) ValueKind() ValueKind            { return ValueKindScalarData }
-func (typ *ScalarDataType) ItemType() AnyType               { return nil }
-func (typ *ScalarDataType) typeCodeSet() typeCodeSet        { return typ.codeSet }
-func (typ *ScalarDataType) Model() *Model                   { return nil }
-func (typ *ScalarDataType) MapKeyType() AnyType             { return nil }
-func (typ *ScalarDataType) MapProp(key uint64) PropImpl     { return nil }
+// Name returns the logical type name.
+func (typ *ScalarDataType) Name() string { return typ.name }
+
+// String returns the logical type name for display.
+func (typ *ScalarDataType) String() string { return typ.name }
+
+// Schema returns nil. This scalar type is independent of a schema.
+func (typ *ScalarDataType) Schema() *Schema { return nil }
+
+// ValueKind returns the storage category for this type.
+func (typ *ScalarDataType) ValueKind() ValueKind { return ValueKindScalarData }
+
+// ItemType returns nil. This type has no uniform element type.
+func (typ *ScalarDataType) ItemType() AnyType        { return nil }
+func (typ *ScalarDataType) typeCodeSet() typeCodeSet { return typ.codeSet }
+
+// Model returns nil. This type has no entity model.
+func (typ *ScalarDataType) Model() *Model { return nil }
+
+// MapKeyType returns nil. This type has no dictionary keys.
+func (typ *ScalarDataType) MapKeyType() AnyType { return nil }
+
+// MapProp returns nil. Only entity types resolve keys to schema properties.
+func (typ *ScalarDataType) MapProp(key uint64) PropImpl { return nil }
+
+// MapValueType returns nil. This type has no dictionary values.
 func (typ *ScalarDataType) MapValueType(key uint64) AnyType { return nil }
+
+// FormatValue panics because ScalarDataType does not support scalar word formatting.
 func (typ *ScalarDataType) FormatValue(fc *FmtContext, value uint64) string {
 	panic("unsupported")
 }
-func (typ *ScalarDataType) Sub(lhs, rhs uint64) uint64 { panic("unsupported") }
-func (typ *ScalarDataType) Add(lhs, rhs uint64) uint64 { panic("unsupported") }
-func (typ *ScalarDataType) Sign(v uint64) int          { panic("unsupported") }
 
+// Sub panics because ScalarDataType does not support scalar word arithmetic.
+func (typ *ScalarDataType) Sub(lhs, rhs uint64) uint64 { panic("unsupported") }
+
+// Add panics because ScalarDataType does not support scalar word arithmetic.
+func (typ *ScalarDataType) Add(lhs, rhs uint64) uint64 { panic("unsupported") }
+
+// Sign panics because ScalarDataType does not support scalar word arithmetic.
+func (typ *ScalarDataType) Sign(v uint64) int { panic("unsupported") }
+
+// NewMachineStringType defines a string type backed by a Go string or named string type.
 func NewMachineStringType[T ~string](name string) *MachineStringType {
 	return &ScalarDataType{
 		nativeType: reflect.TypeFor[T](),
@@ -344,6 +475,7 @@ func NewMachineStringType[T ~string](name string) *MachineStringType {
 	}
 }
 
+// Built-in property types for numbers, legacy timestamps, booleans, and strings.
 var (
 	TInt = NewIntType[int]("int", func(fc *FmtContext, v int) string {
 		return strconv.FormatInt(int64(v), 10)
@@ -423,6 +555,7 @@ func NewBytesType[T ~[]byte](name string) *ScalarDataType {
 	return &ScalarDataType{name: name, codeSet: allocateTypeCode(), nativeType: reflect.TypeFor[T]()}
 }
 
+// TBytes is the built-in byte-slice property type.
 var TBytes = NewBytesType[[]byte]("bytes")
 
 // TTimestamp preserves nanosecond precision over the full time.Time range.
@@ -433,6 +566,7 @@ var TTimestamp = &ScalarDataType{nativeType: reflect.TypeFor[time.Time](), name:
 // remain distinguishable through property presence or dictionary membership.
 type JSONType struct{ *ScalarDataType }
 
+// TJSON is the built-in type for arbitrary JSON property values.
 var TJSON = &JSONType{&ScalarDataType{name: "json", codeSet: allocateTypeCode(), nativeType: reflect.TypeFor[any]()}}
 
 // ListType is schema metadata for positional values. The legacy Fast1 codec
@@ -442,22 +576,49 @@ type ListType struct {
 	codeSet  typeCodeSet
 }
 
+// ListOf constructs the logical list type for the supplied elements.
 func ListOf(itemType AnyType) *ListType {
 	cs := typeCodeSet{typeCodeList}
 	cs.append(itemType.typeCodeSet())
 	return &ListType{itemType: itemType, codeSet: cs}
 }
-func (typ *ListType) Name() string                           { return "[]" + typ.itemType.Name() }
-func (typ *ListType) String() string                         { return typ.Name() }
-func (typ *ListType) Schema() *Schema                        { return typ.itemType.Schema() }
-func (typ *ListType) ValueKind() ValueKind                   { return ValueKindList }
-func (typ *ListType) ItemType() AnyType                      { return typ.itemType }
-func (typ *ListType) typeCodeSet() typeCodeSet               { return typ.codeSet }
-func (typ *ListType) Model() *Model                          { return nil }
-func (typ *ListType) MapKeyType() AnyType                    { return nil }
-func (typ *ListType) MapProp(uint64) PropImpl                { return nil }
-func (typ *ListType) MapValueType(uint64) AnyType            { return nil }
+
+// Name returns the logical type name.
+func (typ *ListType) Name() string { return "[]" + typ.itemType.Name() }
+
+// String returns the logical type name for display.
+func (typ *ListType) String() string { return typ.Name() }
+
+// Schema returns the associated schema, if any.
+func (typ *ListType) Schema() *Schema { return typ.itemType.Schema() }
+
+// ValueKind returns the storage category for this type.
+func (typ *ListType) ValueKind() ValueKind { return ValueKindList }
+
+// ItemType returns the element type.
+func (typ *ListType) ItemType() AnyType        { return typ.itemType }
+func (typ *ListType) typeCodeSet() typeCodeSet { return typ.codeSet }
+
+// Model returns nil. This type has no entity model.
+func (typ *ListType) Model() *Model { return nil }
+
+// MapKeyType returns nil. This type has no dictionary keys.
+func (typ *ListType) MapKeyType() AnyType { return nil }
+
+// MapProp returns nil. Only entity types resolve keys to schema properties.
+func (typ *ListType) MapProp(uint64) PropImpl { return nil }
+
+// MapValueType returns nil. This type has no dictionary values.
+func (typ *ListType) MapValueType(uint64) AnyType { return nil }
+
+// FormatValue panics because ListType does not support scalar word formatting.
 func (typ *ListType) FormatValue(*FmtContext, uint64) string { panic("unsupported") }
-func (typ *ListType) Sub(uint64, uint64) uint64              { panic("unsupported") }
-func (typ *ListType) Add(uint64, uint64) uint64              { panic("unsupported") }
-func (typ *ListType) Sign(uint64) int                        { panic("unsupported") }
+
+// Sub panics because ListType does not support scalar word arithmetic.
+func (typ *ListType) Sub(uint64, uint64) uint64 { panic("unsupported") }
+
+// Add panics because ListType does not support scalar word arithmetic.
+func (typ *ListType) Add(uint64, uint64) uint64 { panic("unsupported") }
+
+// Sign panics because ListType does not support scalar word arithmetic.
+func (typ *ListType) Sign(uint64) int { panic("unsupported") }

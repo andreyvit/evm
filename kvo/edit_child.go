@@ -29,6 +29,8 @@ func (e *Editor) attachChild(key uint64, child *Editor) *Editor {
 	child.parent, child.parentKey = e, key
 	return child
 }
+
+// Model returns the model for the edited record.
 func (e *Editor) Model() *Model {
 	if e.view.plan != nil {
 		return e.view.plan.model
@@ -50,6 +52,8 @@ func (e *Editor) New(p *PropRef[Record]) *Editor {
 	}
 	return e.newChild(p.Code())
 }
+
+// EditOrCreate opens the child record or creates an empty child when missing.
 func (e *Editor) EditOrCreate(p *PropRef[Record]) *Editor {
 	if c := e.editChild(p.Code()); c != nil {
 		return c

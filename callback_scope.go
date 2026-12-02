@@ -5,8 +5,14 @@ import (
 	"errors"
 )
 
+// ErrCallbackInactive reports an attempt to invoke a synchronous callback outside its
+// originating native call.
 var ErrCallbackInactive = errors.New("callback requires an active native call on its originating VM")
+
+// ErrCallbackScopeOpen reports that the VM already has an open callback scope.
 var ErrCallbackScopeOpen = errors.New("callback scope already open")
+
+// ErrCallbackExpired reports use of a callback after its scope ended.
 var ErrCallbackExpired = errors.New("callback scope has expired")
 
 // CallbackScope gives native Go adapters access to guest callbacks. The host

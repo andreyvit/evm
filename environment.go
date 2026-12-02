@@ -14,6 +14,7 @@ type ExternalValue struct {
 	Read Native
 }
 
+// LinkName returns the linker symbol for the getter that reads this package value.
 func (v ExternalValue) LinkName() string { return "$value:" + v.Name }
 
 // TypeAlias gives an existing type another source name without new storage
@@ -23,6 +24,7 @@ type TypeAlias struct {
 	Target *values.Type
 }
 
+// ExternalConstant declares a typed runtime value or an exact untyped Go constant.
 type ExternalConstant struct {
 	// Untyped preserves exact Go constants until the consuming expression supplies a type.
 	Untyped constant.Value
@@ -32,8 +34,6 @@ type ExternalConstant struct {
 	Value   values.Value
 }
 
-// TypeDecl exposes a named type, or an unnamed support type when Name is empty.
-// Shape is declarative storage; native wrappers use the same cells as VM code.
 // NativeValueCodec translates between native field values and VM values.
 // Conversions may inspect the current program and charge allocations. They
 // must not retain Call or change its argument/result window.
@@ -42,10 +42,12 @@ type NativeValueCodec struct {
 	Encode func(*VM, values.Value) (values.Value, error)
 }
 
+// NativeSliceDecl pairs a host slice layout with the layout of one element.
 type NativeSliceDecl struct {
 	Layout, Element *values.NativeLayout
 }
 
+// TypeDecl exposes a named guest type, or an unnamed supporting shape when Name is empty.
 type TypeDecl struct {
 	// NativeSlice describes a host representation without changing guest storage.
 	NativeSlice *NativeSliceDecl

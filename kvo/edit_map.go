@@ -38,6 +38,7 @@ type MapEditor[K comparable, V any] struct {
 	onChange          func()
 }
 
+// Map selects the editor for the given dictionary property.
 func (e *Editor) Map[K comparable, V any](p *MapPropRef[K, V]) *MapEditor[K, V] {
 	e.checkAttached()
 	if m := e.collections[p.Code()]; m != nil {
@@ -75,6 +76,8 @@ func (m *MapEditor[K, V]) changed() {
 		m.owner.collectionChanged(m.key, m)
 	}
 }
+
+// Lookup reads a key including pending edits and reports whether it exists.
 func (m *MapEditor[K, V]) Lookup(key K) (V, bool) {
 	m.check()
 	if c, ok := m.changes[key]; ok {
@@ -92,7 +95,11 @@ func (m *MapEditor[K, V]) Lookup(key K) (V, bool) {
 	}
 	return m.base.Lookup(key)
 }
+
+// Get reads a key and returns the zero value when it is absent.
 func (m *MapEditor[K, V]) Get(key K) V { v, _ := m.Lookup(key); return v }
+
+// Iter yields the current dictionary entries, including buffered changes.
 func (m *MapEditor[K, V]) Iter() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		m.check()
@@ -123,6 +130,8 @@ func (m *MapEditor[K, V]) Iter() iter.Seq2[K, V] {
 		}
 	}
 }
+
+// Len counts the entries visible through the editor.
 func (m *MapEditor[K, V]) Len() int {
 	n := 0
 	for range m.Iter() {
@@ -201,6 +210,8 @@ func (m *MapEditor[K, V]) Set(key K, v V) {
 	m.remember(key, change)
 	m.changed()
 }
+
+// Delete removes key and reports whether it was present.
 func (m *MapEditor[K, V]) Delete(key K) bool {
 	m.check()
 	if _, found := m.Lookup(key); !found {
@@ -351,6 +362,8 @@ func (m *MapEditor[K, V]) attach(key K, child *Editor) *Editor {
 	}
 	return child
 }
+
+// New creates a record at key and panics if an entry already exists.
 func (m *MapEditor[K, V]) New(key K) *Editor {
 	m.check()
 	if _, found := m.Lookup(key); found {
@@ -382,6 +395,8 @@ func (m *MapEditor[K, V]) New(key K) *Editor {
 	child.touch()
 	return child
 }
+
+// EditOrCreate opens the record at key or creates one if absent.
 func (m *MapEditor[K, V]) EditOrCreate(key K) *Editor {
 	if c := m.Edit(key); c != nil {
 		return c

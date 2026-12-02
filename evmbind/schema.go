@@ -17,18 +17,22 @@ import (
 	"github.com/andreyvit/evm/values"
 )
 
+// Mode controls selection of generated bindings when building a schema.
 type Mode = nativebind.Mode
 
+// Automatic allows a reflection fallback. StaticOnly requires matching generated bindings.
 const (
 	Automatic  = nativebind.Automatic
 	StaticOnly = nativebind.StaticOnly
 )
 
+// Wrapper adapts a native call to the guest argument and result slots in a [Frame].
 type Wrapper func(*Frame)
 
 // DirectFactory binds a generated register wrapper once per external receiver.
 type DirectFactory func(host any) evm.DirectFunc
 
+// Static holds generated bindings and the fingerprint used to match them to declarations.
 type Static struct {
 	Fields      map[string]*nativebind.GeneratedFields
 	Direct      map[string]DirectFactory
@@ -42,6 +46,8 @@ type Static struct {
 // to modeled native structs are supported.
 type MutableSlots struct{ Params, Results []int }
 
+// Options selects the declarations, Go types, and host implementations exposed to guest
+// code.
 type Options struct {
 	// InterfaceAdapters builds native implementations for concurrent interface
 	// parameters. Each factory receives the checked methods bound to one guest receiver.
@@ -131,6 +137,7 @@ type Implementation struct {
 	receiver func(unsafe.Pointer, *evm.VM) any
 }
 
+// Pointer registers *T as a concrete implementation of a guest interface.
 func Pointer[T any]() Implementation {
 	return Implementation{typ: reflect.TypeFor[*T](), load: func(p unsafe.Pointer) any { return (*T)(p) }, pointer: func(x any) unsafe.Pointer { return unsafe.Pointer(x.(*T)) }}
 }
@@ -156,6 +163,8 @@ type entry struct {
 	wrapper  Wrapper
 	pointer  *nativePointer
 }
+
+// Schema holds the guest declarations and native type information produced by [New].
 type Schema struct {
 	interfaceAdapters map[reflect.Type]func(map[string]evm.Callable) any
 	nodesByNative     map[*node]reflect.Type
@@ -173,8 +182,13 @@ type Schema struct {
 	nativeFunctions   map[*node]*nativeFunctionBinding
 }
 
-func (s *Schema) UsesStatic() bool     { return s.static }
+// UsesStatic reports whether the schema selected generated bindings.
+func (s *Schema) UsesStatic() bool { return s.static }
+
+// Package returns the package declarations prepared by the schema.
 func (s *Schema) Package() evm.Package { return s.pkg }
+
+// Type resolves a guest type name or alias. It returns nil for an unknown name.
 func (s *Schema) Type(name string) *values.Type {
 	if n := s.src.aliases[name]; n != nil {
 		return n.shape.Type
@@ -718,6 +732,9 @@ func (s *Schema) method(op *operation, recv *values.Type, e entry, direct evm.Di
 	s.pkg.Methods = append(s.pkg.Methods, evm.ExternalMethod{Ownership: effects, Direct: direct, Name: op.name, Receiver: recv, Signature: op.sig(), Variadic: op.variadic})
 	s.methods = append(s.methods, e)
 }
+
+// Bind returns a package whose native calls use host. Its concrete type must match
+// [Options.Host].
 func (s *Schema) Bind(host any) evm.Package {
 	if reflect.TypeOf(host) != s.host {
 		panic(fmt.Sprintf("evmbind: expected host %s, got %T", s.host, host))

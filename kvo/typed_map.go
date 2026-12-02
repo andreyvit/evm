@@ -14,6 +14,7 @@ import (
 // with Own before retaining this view across a transaction boundary.
 type Map[K comparable, V any] struct{ cell ListCell }
 
+// Missing reports whether the dictionary property is absent.
 func (m Map[K, V]) Missing() bool { l, _ := m.parts(); return l.Missing() }
 
 func (m Map[K, V]) parts() (ListValue, *MapCodec[K, V]) {
@@ -23,6 +24,8 @@ func (m Map[K, V]) parts() (ListValue, *MapCodec[K, V]) {
 	}
 	return m.cell.expand(e), e.codec.(*MapCodec[K, V])
 }
+
+// Len returns the number of entries.
 func (m Map[K, V]) Len() int {
 	l, _ := m.parts()
 	if l.data.P == nil {
@@ -42,7 +45,11 @@ func (m Map[K, V]) Len() int {
 		return row2.Trusted(l.data.AsBytes()).Len()
 	}
 }
+
+// Get returns the value for key or its zero value when absent.
 func (m Map[K, V]) Get(key K) V { v, _ := m.Lookup(key); return v }
+
+// Lookup reads key and distinguishes a missing entry from a present zero.
 func (m Map[K, V]) Lookup(key K) (out V, found bool) {
 	l, c := m.parts()
 	if l.data.P == nil {
@@ -103,6 +110,8 @@ func mapMessagePackValue(p *nativePlan, v msgpack.View) values.Value {
 	}
 	return p.messagePackScalar(v)
 }
+
+// Iter yields key/value pairs from the borrowed dictionary.
 func (m Map[K, V]) Iter() iter.Seq2[K, V] {
 	return m.traverse(mapKeysAndValues)
 }

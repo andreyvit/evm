@@ -18,6 +18,7 @@ type PropRef[T any] struct {
 	view   func(Record, uint64) T
 }
 
+// Code returns the stable property code used for storage and lookup.
 func (p *PropRef[T]) Code() uint64 { return p.code }
 
 // BindProp attaches reflection-free scalar conversion to an existing property.
@@ -55,6 +56,7 @@ type Property[T any] interface {
 	toValue(T) values.Value
 }
 
+// Get reads the property through its typed access descriptor.
 func (p *PropRef[T]) Get(r Record) T {
 	if p.view != nil {
 		return p.view(r, p.code)
@@ -68,12 +70,20 @@ func (p *PropRef[T]) readEditor(e *Editor) T {
 	}
 	return p.decode(e.GetValue(p.code))
 }
-func (p *PropRef[T]) toValue(v T) values.Value    { return p.encode(v) }
-func (r Record) Get[T any, P Property[T]](p P) T  { return p.Get(r) }
+func (p *PropRef[T]) toValue(v T) values.Value { return p.encode(v) }
+
+// Get reads the property through its typed access descriptor.
+func (r Record) Get[T any, P Property[T]](p P) T { return p.Get(r) }
+
+// Get reads the property through its typed access descriptor.
 func (e *Editor) Get[T any, P Property[T]](p P) T { return p.readEditor(e) }
+
+// Set assigns a typed property value through the editor.
 func (e *Editor) Set[T any, P Property[T]](p P, value T) {
 	e.SetValue(p.Code(), p.toValue(value))
 }
+
+// TrySet assigns the value and reports conversion or assignment failures as errors.
 func (e *Editor) TrySet[T any, P Property[T]](p P, value T) (err error) {
 	defer func() {
 		if ex := recover(); ex != nil {
@@ -96,6 +106,8 @@ func BindRecordProp(schema *Schema, code uint64) *PropRef[Record] {
 		return values.Bytes(r.Snapshot().Raw())
 	}}
 }
+
+// NewRecordProp registers an entity-valued property and returns its child-record accessor.
 func NewRecordProp(schema *Schema, code uint64, name string, typ AnyType) *PropRef[Record] {
 	if _, ok := typ.(*EntityType); !ok {
 		panic("record: child property must have an entity type")
@@ -109,16 +121,23 @@ func NewRecordProp(schema *Schema, code uint64, name string, typ AnyType) *PropR
 // available for lists; maps and arbitrary JSON retain their raw API semantics.
 type ValuePropRef struct{ code uint64 }
 
-func (p ValuePropRef) Code() uint64              { return p.code }
+// Code returns the stable property code used for storage and lookup.
+func (p ValuePropRef) Code() uint64 { return p.code }
+
+// Get reads the property through its typed access descriptor.
 func (p ValuePropRef) Get(r Record) values.Value { return r.GetValue(p.code) }
 func (p ValuePropRef) readEditor(e *Editor) values.Value {
 	return e.GetValue(p.code)
 }
 func (p ValuePropRef) toValue(v values.Value) values.Value { return v }
+
+// BindValueProp binds an existing property to its runtime value representation.
 func BindValueProp(schema *Schema, code uint64) ValuePropRef {
 	schema.MustPropByCode(code)
 	return ValuePropRef{code}
 }
+
+// NewValueProp declares a property accessed through its runtime value representation.
 func NewValueProp(schema *Schema, code uint64, name string, typ AnyType) ValuePropRef {
 	NewProp(schema, code, name, typ, nil)
 	return ValuePropRef{code}

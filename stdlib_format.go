@@ -17,6 +17,7 @@ import (
 	"github.com/andreyvit/evm/values"
 )
 
+// ErrOutput reports that guest output exceeded its byte allowance.
 var ErrOutput = errors.New("output limit exceeded")
 
 type standardPanic struct{ message string }

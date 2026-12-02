@@ -18,8 +18,14 @@ func (b *Binding) encodedView(v row2.View) recordView {
 }
 func (b *Binding) messagePackView(raw []byte) recordView    { return messagePackRecord(b.root, raw) }
 func (p *Projection) messagePackView(raw []byte) recordView { return messagePackRecord(p.root, raw) }
-func (b *Binding) DirectMessagePack() bool                  { return !b.root.msgFallback }
-func (p *Projection) DirectMessagePack() bool               { return !p.root.msgFallback }
+
+// DirectMessagePack reports whether the binding can read MessagePack fields without its
+// fallback decoder.
+func (b *Binding) DirectMessagePack() bool { return !b.root.msgFallback }
+
+// DirectMessagePack reports whether the binding can read MessagePack fields without its
+// fallback decoder.
+func (p *Projection) DirectMessagePack() bool { return !p.root.msgFallback }
 func messagePackRecord(p *nativePlan, raw []byte) recordView {
 	if len(raw) == 0 {
 		return recordView{plan: p}

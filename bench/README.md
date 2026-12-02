@@ -1,5 +1,7 @@
 # EVM benchmarks
 
+[![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/evm.svg)](https://pkg.go.dev/github.com/andreyvit/evm)
+
 EVM separates execution, allocation, and build-cost benchmarks so each number
 measures one thing cleanly. Compilation, linking, and warm-up always stay
 outside execution timers. Benchmarks that run scripts against real EDB tables

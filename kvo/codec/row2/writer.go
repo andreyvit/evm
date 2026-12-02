@@ -15,12 +15,14 @@ import (
 // Kind identifies a row2 container. Its values are part of the wire format.
 type Kind int
 
+// Container kinds distinguish numeric fields, dictionary entries, and ordered elements.
 const (
 	Object     Kind = 0
 	Dictionary Kind = 1
 	List       Kind = 2
 )
 
+// String returns the wire format name for diagnostics.
 func (k Kind) String() string {
 	switch k {
 	case Object:
@@ -39,11 +41,13 @@ func (k Kind) String() string {
 // StorageFormat IDs, which also include other codecs.
 type Layout uint8
 
+// Layout constants select compact or random-access container encoding.
 const (
 	Compact2 Layout = 0
 	Fast2    Layout = 1
 )
 
+// String returns the wire format name for diagnostics.
 func (l Layout) String() string {
 	switch l {
 	case Fast2:
@@ -66,6 +70,7 @@ const (
 	wireMixed    wireCode = 15
 )
 
+// String returns the wire format name for diagnostics.
 func (c wireCode) String() string {
 	switch c {
 	case wireInline:
@@ -128,6 +133,7 @@ func (w *Writer) Release() {
 	}
 }
 
+// Reset discards partial frames and starts appending to dst.
 func (w *Writer) Reset(dst []byte) {
 	w.out, w.depth = dst, 0
 }
@@ -186,6 +192,8 @@ func (w *Writer) add(key uint64, code wireCode, word uint64) {
 		panic(ErrLimit)
 	}
 }
+
+// Begin opens a container, nested under the given key when a parent is open.
 func (w *Writer) Begin(key uint64, text string, kind Kind, layout Layout) {
 	if layout != Fast2 && layout != Compact2 {
 		panic(ErrLayout)
@@ -222,6 +230,9 @@ func (w *Writer) ReserveEntries(n int) {
 		f.entries = grown
 	}
 }
+
+// BytesWritten returns the destination bytes after all containers have been closed. It
+// panics if a frame remains open.
 func (w *Writer) BytesWritten() []byte {
 	if w.depth != 0 {
 		panic(ErrKind)
@@ -240,9 +251,13 @@ func keyWidth(k uint64) int {
 		return 8
 	}
 }
+
+// Put writes a field using enc and the container's normal zero-omission rules.
 func (w *Writer) Put(key uint64, text string, v values.Value, enc Encoding) {
 	w.put(key, text, v, enc, false)
 }
+
+// PutPresent writes a field even when its value is zero.
 func (w *Writer) PutPresent(key uint64, text string, v values.Value, enc Encoding) {
 	w.put(key, text, v, enc, true)
 }
@@ -327,7 +342,9 @@ func (w *Writer) Count() int { return len(w.frames[w.depth-1].entries) }
 
 // Finish closes a container, optionally preserving an explicitly empty child.
 func (w *Writer) Finish(keepEmpty bool) { w.end(keepEmpty) }
-func (w *Writer) End()                  { w.end(false) }
+
+// End finishes the innermost container using normal empty-child omission.
+func (w *Writer) End() { w.end(false) }
 func (w *Writer) end(keepZero bool) {
 	if w.depth == 0 {
 		panic(ErrKind)

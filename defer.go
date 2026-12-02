@@ -6,8 +6,10 @@ import (
 	"slices"
 )
 
+// DeferKind identifies the target of a deferred operation.
 type DeferKind uint8
 
+// Deferred call targets and built-in panic and recover operations.
 const (
 	DeferDirect DeferKind = iota + 1
 	DeferIndirect

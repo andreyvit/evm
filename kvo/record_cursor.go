@@ -20,7 +20,10 @@ type RecordCursor struct {
 	remaining int
 }
 
+// Len reports the number of elements available for traversal.
 func (c RecordCursor) Len() int { return c.remaining }
+
+// Next advances once and returns false at the end.
 func (c *RecordCursor) Next() (Record, bool) {
 	if c.remaining == 0 {
 		return Record{}, false
@@ -79,6 +82,8 @@ func (c *RecordCursor) zeroElement() Record {
 	return planMessagePack(p, emptyMessagePackObject)
 }
 
+// Slice materializes the available elements. Their contents may still borrow record
+// storage.
 func (c RecordCursor) Slice() []Record {
 	return c.slice(borrowElements)
 }
@@ -86,6 +91,8 @@ func (c RecordCursor) Slice() []Record {
 // OwnedSlice retains each element with Own; native mutable objects may still
 // be shared. Use CloneSlice for independent records, including native objects.
 func (c RecordCursor) OwnedSlice() []Record { return c.slice(ownElements) }
+
+// CloneSlice makes independent copies of the available records.
 func (c RecordCursor) CloneSlice() []Record { return c.slice(cloneElements) }
 
 func (c RecordCursor) slice(mode collectionCopy) []Record {
@@ -124,6 +131,7 @@ func (c RecordCursor) Iter() iter.Seq[Record] {
 // carries its KVO model; no native Go struct type parameter is needed.
 type RecordList struct{ cell ListCell }
 
+// Cursor starts an independent traversal over the list.
 func (l RecordList) Cursor() RecordCursor {
 	e := l.cell.representation()
 	if e == nil {
@@ -165,10 +173,19 @@ func (l RecordList) Iter() iter.Seq[Record] {
 		}
 	}
 }
-func (l RecordList) Slice() []Record      { return l.Cursor().Slice() }
+
+// Slice materializes the available elements. Their contents may still borrow record
+// storage.
+func (l RecordList) Slice() []Record { return l.Cursor().Slice() }
+
+// OwnedSlice materializes records that can outlive borrowed storage. Native objects can
+// still be shared.
 func (l RecordList) OwnedSlice() []Record { return l.Cursor().OwnedSlice() }
+
+// CloneSlice makes independent copies of the available records.
 func (l RecordList) CloneSlice() []Record { return l.Cursor().CloneSlice() }
 
+// RecordListPropRef selects a list of records of one entity model.
 type RecordListPropRef struct {
 	*PropRef[RecordList]
 	access *collectionAccess
@@ -178,6 +195,8 @@ type RecordListPropRef struct {
 func (p *RecordListPropRef) readEditor(e *Editor) RecordList {
 	return RecordList{p.access.wrap(e.collectionValue(p.Code(), p.entity))}
 }
+
+// BindRecordListProp binds an existing record-list property to a typed list accessor.
 func BindRecordListProp(schema *Schema, code uint64) *RecordListPropRef {
 	typ, ok := schema.MustPropByCode(code).AnyType().(*ListType)
 	if !ok {
@@ -214,6 +233,8 @@ func BindRecordListProp(schema *Schema, code uint64) *RecordListPropRef {
 	}}
 	return p
 }
+
+// NewRecordListProp registers a record-list property and returns its accessor.
 func NewRecordListProp(schema *Schema, code uint64, name string, typ AnyType) *RecordListPropRef {
 	list, ok := typ.(*ListType)
 	if !ok {
@@ -226,6 +247,11 @@ func NewRecordListProp(schema *Schema, code uint64, name string, typ AnyType) *R
 	return BindRecordListProp(schema, code)
 }
 
-func (l RecordList) Len() int            { return l.cell.Len() }
-func (l RecordList) Missing() bool       { return l.cell.View().Missing() }
+// Len reports the number of elements available for traversal.
+func (l RecordList) Len() int { return l.cell.Len() }
+
+// Missing reports whether the list property is absent.
+func (l RecordList) Missing() bool { return l.cell.View().Missing() }
+
+// Value returns the guest value carrying the list view.
 func (l RecordList) Value() values.Value { return l.cell.Value() }

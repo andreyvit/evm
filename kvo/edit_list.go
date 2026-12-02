@@ -29,6 +29,7 @@ type ListEditor[T any] struct {
 // ListProperty selects a scalar or record list editor from its property type.
 type ListProperty[E any] interface{ editList(*Editor) E }
 
+// List selects the typed editor for the specified list property.
 func (e *Editor) List[E any, P ListProperty[E]](p P) E { return p.editList(e) }
 func (p *ListPropRef[T]) editList(e *Editor) *ListEditor[T] {
 	e.checkAttached()
@@ -69,6 +70,8 @@ func (l *ListEditor[T]) changed() {
 	}
 	l.owner.collectionChanged(l.prop.Code(), l)
 }
+
+// Len counts the current elements, including pending edits.
 func (l *ListEditor[T]) Len() int {
 	l.check()
 	if l.loaded {
@@ -76,6 +79,8 @@ func (l *ListEditor[T]) Len() int {
 	}
 	return l.base.Len()
 }
+
+// Get reads the element at the zero-based index.
 func (l *ListEditor[T]) Get(index int) T {
 	l.check()
 	if l.loaded {
@@ -83,6 +88,8 @@ func (l *ListEditor[T]) Get(index int) T {
 	}
 	return l.prop.codec.Unpack(l.base.cell.At(index))
 }
+
+// Iter yields the current elements in list order.
 func (l *ListEditor[T]) Iter() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		l.check()
@@ -97,6 +104,8 @@ func (l *ListEditor[T]) Iter() iter.Seq[T] {
 		}
 	}
 }
+
+// Slice materializes the current elements into a separate slice.
 func (l *ListEditor[T]) Slice() []T {
 	l.check()
 	if l.loaded {
@@ -104,6 +113,8 @@ func (l *ListEditor[T]) Slice() []T {
 	}
 	return l.base.Slice()
 }
+
+// Append adds the items at the end in argument order.
 func (l *ListEditor[T]) Append(items ...T) {
 	if len(items) == 0 {
 		l.check()
@@ -118,6 +129,8 @@ func (l *ListEditor[T]) Append(items ...T) {
 func equalCodecValue(a, b values.Value) bool {
 	return a.R == b.R && (a.P == b.P || a.P != nil && b.P != nil && bytes.Equal(a.AsBytes(), b.AsBytes()))
 }
+
+// Contains reports whether the list already contains v.
 func (l *ListEditor[T]) Contains(v T) bool {
 	x := l.prop.codec.Pack(v)
 	for item := range l.Iter() {
@@ -127,6 +140,8 @@ func (l *ListEditor[T]) Contains(v T) bool {
 	}
 	return false
 }
+
+// AddUnique appends v only if absent and reports whether the list changed.
 func (l *ListEditor[T]) AddUnique(v T) bool {
 	if l.Contains(v) {
 		return false
@@ -134,6 +149,8 @@ func (l *ListEditor[T]) AddUnique(v T) bool {
 	l.Append(v)
 	return true
 }
+
+// Set replaces the element at index.
 func (l *ListEditor[T]) Set(index int, v T) {
 	l.load()
 	if equalCodecValue(l.prop.codec.Pack(l.items[index]), l.prop.codec.Pack(v)) {
@@ -142,6 +159,8 @@ func (l *ListEditor[T]) Set(index int, v T) {
 	l.items[index] = ownCodecValue(l.prop.codec, v)
 	l.changed()
 }
+
+// Remove deletes a matching value and reports whether one was found.
 func (l *ListEditor[T]) Remove(v T) bool {
 	if !l.Contains(v) {
 		return false
@@ -152,11 +171,15 @@ func (l *ListEditor[T]) Remove(v T) bool {
 	l.changed()
 	return true
 }
+
+// RemoveAt deletes the element at index.
 func (l *ListEditor[T]) RemoveAt(index int) {
 	l.load()
 	l.items = slices.Delete(l.items, index, index+1)
 	l.changed()
 }
+
+// Clear replaces the property with an empty list.
 func (l *ListEditor[T]) Clear() { l.load(); l.items = make([]T, 0); l.changed() }
 func (l *ListEditor[T]) packed() values.Value {
 	if l.cached.P == nil {

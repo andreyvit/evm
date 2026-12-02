@@ -62,6 +62,7 @@ func NativeTimeAllocBytes(t time.Time) uint64 {
 	return 12
 }
 
+// AsTime decodes a timestamp stored by [Time] or [NativeTime].
 func (v Value) AsTime() time.Time {
 	if v.P != nil && v.R == nativeTimeTag {
 		return *(*time.Time)(v.P)
@@ -85,10 +86,13 @@ func (v Value) AsTime() time.Time {
 	}
 	return time.Unix(int64(binary.BigEndian.Uint64(b[4:])), int64(binary.BigEndian.Uint32(b))).UTC()
 }
+
+// TimeCodec returns a codec for Go timestamps.
 func TimeCodec() Codec[time.Time] {
 	return Codec[time.Time]{reflect.TypeFor[time.Time](), Value.AsTime, Time}
 }
 
+// TimeType is the shared guest type identity for time.Time.
 var TimeType = NewOwnedType("time.Time", Pair, func(v Value, b OwnershipBudget) (Value, error) {
 	if v.P == nil || v.R == nativeTimeTag {
 		return v, nil

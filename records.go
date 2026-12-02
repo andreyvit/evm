@@ -1,5 +1,6 @@
 // Immutable KVO records travel as cells and borrow storage until the compiler
 // inserts an ownership copy. Mutable handles retain their editor and materialized field values.
+
 package evm
 
 import (
@@ -21,6 +22,7 @@ import (
 // VMFieldBase separates VM layout fields from persistent KVO property codes.
 const VMFieldBase = kvo.RuntimePropBase
 
+// RecordType describes the guest types used to represent records of one model.
 type RecordType struct {
 	// NativeAllocation selects the native struct storage for guest-created
 	// collections of this row. Nil keeps generic record storage.
@@ -155,6 +157,7 @@ func recordResults(packages []Package) map[*values.Type]*RecordType {
 	return records
 }
 
+// NewRecordType creates the guest types for a model with the specified mutability.
 func NewRecordType(name string, model *kvo.Model, mutable bool) *RecordType {
 	typ := kvo.Type(model)
 	if mutable {
@@ -286,6 +289,9 @@ func RecordScalarType(t kvo.AnyType) *values.Type {
 }
 
 type recordScopeKey struct{}
+
+// RecordScope tracks record handles for the lifetime of a host operation such as a
+// transaction.
 type RecordScope struct {
 	editors map[*kvo.Editor]*editorState
 	closed  bool
@@ -340,14 +346,19 @@ func scopeFromContext(ctx context.Context) *RecordScope {
 	return scope
 }
 
+// Close ends the scope and discards its record state.
 func (s *RecordScope) Close() { *s = RecordScope{closed: true} }
 
 func newMutableRecord() *borrowedRecord {
 	return new(borrowedRecord)
 }
+
+// Read packs a row2 view as a read-only guest record.
 func (s *RecordScope) Read(model *kvo.Model, m row2.View) values.Value {
 	return s.ReadRecord(model, kvo.Encoded(m))
 }
+
+// ReadRecord packs a record for model. A missing record yields a nil guest pointer.
 func (s *RecordScope) ReadRecord(model *kvo.Model, m kvo.Record) values.Value {
 	if m.NativeModel() != nil && m.NativeModel() != model {
 		panic("incorrect native record model")
@@ -423,6 +434,8 @@ func (s *RecordScope) resultSlot(site recordSite, b *executionBudget) (values.Va
 func (c *VM) SetReadRecordResult(model *kvo.Model, m row2.View) error {
 	return c.SetRecordResult(model, kvo.Encoded(m))
 }
+
+// SetRecordResult returns a read-only KVO record from a native call.
 func (c *VM) SetRecordResult(model *kvo.Model, m kvo.Record) error {
 	_, err := c.recordResult(model, m, true)
 	return err
@@ -468,12 +481,15 @@ func (c *VM) SetBackedEditRecordResult(model *kvo.Model, e *kvo.Editor, backing 
 	return nil
 }
 
+// Edit exposes a row2 editor as a mutable guest record. A nil editor yields a nil pointer.
 func (s *RecordScope) Edit(model *kvo.Model, m *row2.Editor) values.Value {
 	if m == nil {
 		return values.Value{}
 	}
 	return s.EditRecord(model, kvo.EditEncoded(m))
 }
+
+// EditRecord exposes a KVO editor as a mutable guest record.
 func (s *RecordScope) EditRecord(model *kvo.Model, m *kvo.Editor) values.Value {
 	return s.editRecord(model, m, nil)
 }
@@ -519,6 +535,8 @@ func mutableRecord(v values.Value) *borrowedRecord {
 	return r
 }
 
+// Mutable returns the row2 editor behind a mutable root record, or an error for an
+// incompatible handle.
 func (s *RecordScope) Mutable(v values.Value, model *kvo.Model) (*row2.Editor, error) {
 	e, err := s.MutableRecord(v, model)
 	if err != nil {
@@ -529,6 +547,8 @@ func (s *RecordScope) Mutable(v values.Value, model *kvo.Model) (*row2.Editor, e
 	}
 	return e.Packed(), nil
 }
+
+// MutableRecord resolves a mutable root handle for the specified model.
 func (s *RecordScope) MutableRecord(v values.Value, model *kvo.Model) (*kvo.Editor, error) {
 	r := mutableRecord(v)
 	if r == nil || r.model != model || r.state == nil || r.parent != nil {

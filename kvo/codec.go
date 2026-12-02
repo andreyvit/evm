@@ -48,6 +48,9 @@ func (b *Binding) TryEncode(dst []byte, row reflect.Value, layout row2.Layout) (
 	}()
 	return b.Encode(dst, row, layout), nil
 }
+
+// Encode appends the bound row to dst using layout and panics on an encoding error. Use
+// [Binding.TryEncode] to handle errors.
 func (b *Binding) Encode(dst []byte, row reflect.Value, layout row2.Layout) []byte {
 	if b.generated != nil {
 		if !row.CanAddr() {
@@ -76,8 +79,11 @@ func keyFits(t reflect.Type, key uint64) bool {
 	return !t.OverflowUint(key)
 }
 
+// ErrOmittedEntry reports that a zero-valued dictionary entry would be lost during
+// encoding.
 var ErrOmittedEntry = errors.New("zero map entry requires KeepDictionaryZeroValues")
 
+// Timestamp packs a Go time as a KVO timestamp value.
 func Timestamp(t time.Time) values.Value {
 	n := TimeToUint64(t)
 	if !Uint64ToTime(n).Equal(t) {

@@ -10,12 +10,14 @@ import (
 	"github.com/andreyvit/evm/values"
 )
 
+// Frame gives a native wrapper access to the running VM, host object, and method receiver.
 type Frame struct {
 	*evm.VM
 	Host, Receiver any
 	s              *Schema
 }
 
+// New allocates cells against the active VM budget and panics if the allocation fails.
 func (f *Frame) New(cells uint64) unsafe.Pointer {
 	p, err := f.AllocCells(cells)
 	if err != nil {
@@ -23,6 +25,8 @@ func (f *Frame) New(cells uint64) unsafe.Pointer {
 	}
 	return p
 }
+
+// String charges the string length and packs it for return to the guest.
 func (f *Frame) String(x string) values.Value {
 	if err := f.ChargeAllocation(uint64(len(x))); err != nil {
 		panic(err)
@@ -51,6 +55,8 @@ func (f *Frame) Callback(v values.Value) func() {
 		}
 	}
 }
+
+// DecodeInterface extracts the native value for a guest interface argument.
 func (f *Frame) DecodeInterface(v values.Value) any {
 	x, err := f.s.nativeInterface(f.VM, v)
 	if err != nil {
@@ -58,6 +64,8 @@ func (f *Frame) DecodeInterface(v values.Value) any {
 	}
 	return x
 }
+
+// EncodeInterface packs a native value with its program-local dynamic type.
 func (f *Frame) EncodeInterface(x any) values.Value {
 	if f.s.pointers[reflect.TypeOf(x)] == nil {
 		v, err := f.VM.TypedInterfaceValue(x)
@@ -101,6 +109,7 @@ func (f *Frame) EncodeFunction(name string, fn *evm.Callable) values.Value {
 	return v
 }
 
+// DecodeAny converts a guest any value to its native representation.
 func (f *Frame) DecodeAny(v values.Value) any {
 	x, err := f.VM.NativeAny(v)
 	if err != nil {
@@ -108,6 +117,8 @@ func (f *Frame) DecodeAny(v values.Value) any {
 	}
 	return x
 }
+
+// EncodeAny packs a native value for a guest any slot.
 func (f *Frame) EncodeAny(x any) values.Value {
 	v, err := f.VM.AnyValue(x)
 	if err != nil {
@@ -129,6 +140,8 @@ func (f *Frame) DecodeTypedInterface(name string, v values.Value) any {
 	}
 	return x
 }
+
+// EncodeTypedInterface packs a value for the specified interface type.
 func (f *Frame) EncodeTypedInterface(name string, x any) values.Value {
 	s := f.interfaceSchema(name)
 	if s.pointers[reflect.TypeOf(x)] == nil {

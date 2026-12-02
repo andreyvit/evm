@@ -53,6 +53,7 @@ func UpdateRecord(orig ImmutableRecord) MutableMap {
 	return rec.Root()
 }
 
+// IsDirty reports whether the record has pending edits.
 func (rec *MutableRecord) IsDirty() bool {
 	return rec.edits > 0
 }
@@ -61,10 +62,12 @@ func (rec *MutableRecord) markModified() {
 	rec.edits++
 }
 
+// Original returns the immutable record used as the edit base.
 func (rec *MutableRecord) Original() ImmutableRecord {
 	return rec.original.Record(rec.rootType)
 }
 
+// Root opens the root object for mutation.
 func (rec *MutableRecord) Root() MutableMap {
 	if len(rec.objects) == 0 {
 		return rec.addMap(rec.rootType)
@@ -121,10 +124,12 @@ func (rec *MutableRecord) lookupObject(i int) (*mutableObjectData, bool) {
 	return o, true
 }
 
+// PackedRoot packs current edits and returns the resulting read-only root.
 func (rec *MutableRecord) PackedRoot() ImmutableMap {
 	return rec.PackedRecord().Root()
 }
 
+// PackedRecord packs the current edits into an immutable record.
 func (rec *MutableRecord) PackedRecord() ImmutableRecord {
 	return rec.Pack().Record(rec.rootType)
 }
@@ -253,21 +258,33 @@ type MutableMap struct {
 	typ kvo.AnyType
 }
 
+// IsEmpty reports whether the map contains no entries.
 func (m MutableMap) IsEmpty() bool {
 	return len(m.obj.data) == 0 && len(m.obj.orig) == 0
 }
 
-func (m MutableMap) IsMissing() bool        { return m.rec == nil }
-func (m MutableMap) Record() *MutableRecord { return m.rec }
-func (m MutableMap) Type() kvo.AnyType      { return m.typ }
-func (m MutableMap) Packable() Packable     { return m.rec }
-func (m MutableMap) Dump() string           { return Dump(m) }
+// IsMissing reports whether the handle refers to no record.
+func (m MutableMap) IsMissing() bool { return m.rec == nil }
 
+// Record returns the mutable record containing the map.
+func (m MutableMap) Record() *MutableRecord { return m.rec }
+
+// Type returns the map's logical type.
+func (m MutableMap) Type() kvo.AnyType { return m.typ }
+
+// Packable returns the enclosing record for serialization.
+func (m MutableMap) Packable() Packable { return m.rec }
+
+// Dump formats current map values for inspection.
+func (m MutableMap) Dump() string { return Dump(m) }
+
+// Get reads the current word at key.
 func (m MutableMap) Get(key uint64) uint64 {
 	ensureCanAccessKey(m.typ, key)
 	return m.obj.MapGet(key)
 }
 
+// Set writes a word at key.
 func (m MutableMap) Set(key, value uint64) {
 	ensureCanAccessKey(m.typ, key)
 	if m.obj.MapSet(key, value) {
@@ -275,6 +292,7 @@ func (m MutableMap) Set(key, value uint64) {
 	}
 }
 
+// GetAnyMap opens a child through the common read interface.
 func (m MutableMap) GetAnyMap(key uint64) AnyFast1Map {
 	edit, read := m.LookupMap(key)
 	if !edit.IsMissing() {
@@ -307,9 +325,13 @@ func (m MutableMap) LookupMap(key uint64) (MutableMap, ImmutableMap) {
 	}
 }
 
-func (m MutableMap) KeyCount() int            { return m.obj.KeyCount() }
+// KeyCount counts keys in the edited object.
+func (m MutableMap) KeyCount() int { return m.obj.KeyCount() }
+
+// KeySeq iterates the current keys.
 func (m MutableMap) KeySeq() iter.Seq[uint64] { return m.obj.KeySeq() }
 
+// Keys returns the keys in the edited map.
 func (m MutableMap) Keys() []uint64 {
 	result := make([]uint64, 0, m.KeyCount())
 	for key := range m.KeySeq() {
@@ -318,6 +340,7 @@ func (m MutableMap) Keys() []uint64 {
 	return result
 }
 
+// UpdateMap opens the nested map at key for editing.
 func (m MutableMap) UpdateMap(key uint64) MutableMap {
 	var valueType kvo.AnyType
 	if m.typ != nil {
@@ -383,10 +406,12 @@ func (o *mutableObjectData) MapSet(key uint64, value uint64) bool {
 	return true
 }
 
+// KeyCount counts keys in the edited object.
 func (o *mutableObjectData) KeyCount() int {
 	return len(o.data) / 2
 }
 
+// KeySeq iterates the current keys.
 func (o *mutableObjectData) KeySeq() iter.Seq[uint64] {
 	return func(yield func(uint64) bool) {
 		n := len(o.data) / 2

@@ -29,6 +29,7 @@ func PackageSource(path string, packages ...evm.Package) (string, error) {
 	return (DeclarationOptions{}).PackageSource(path, packages...)
 }
 
+// PackageSource prints the guest declarations for path using these annotation options.
 func (options DeclarationOptions) PackageSource(path string, packages ...evm.Package) (string, error) {
 	env, err := newTypeEnvironment(packages)
 	if err != nil {

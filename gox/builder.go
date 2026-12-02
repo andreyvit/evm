@@ -217,6 +217,8 @@ func (b *Builder) setAttr(name, value string, boolean bool) error {
 	b.attributeScratch = t.attrs
 	return nil
 }
+
+// Class adds a class to the current opening tag.
 func (b *Builder) Class(value string) error {
 	if b.attr != "" {
 		return fmt.Errorf("attribute helper called while evaluating an attribute")
@@ -262,6 +264,7 @@ func (b *Builder) AttrOrOmit(name string, value any) error {
 	return b.Attr(name, value)
 }
 
+// Attr adds a named attribute to the current opening tag.
 func (b *Builder) Attr(name string, value any) error {
 	if b.attr != "" {
 		return fmt.Errorf("attribute helper called while evaluating an attribute")
@@ -317,6 +320,8 @@ func (b *Builder) Attr(name string, value any) error {
 	}
 	return b.setAttr(name, filter.Apply(value), false)
 }
+
+// Text writes plain text, escaping it in HTML output.
 func (b *Builder) Text(value string) error {
 	if b.attr != "" || b.format != TextFormat && !b.content.IsText() {
 		return fmt.Errorf("builder.Text requires an HTML text context")
@@ -334,6 +339,8 @@ func (b *Builder) Text(value string) error {
 	}
 	return nil
 }
+
+// HTML writes trusted HTML in an HTML text context.
 func (b *Builder) HTML(value HTML) error {
 	if b.attr != "" || !b.content.IsText() {
 		return fmt.Errorf("builder.HTML requires an HTML text context")
@@ -570,6 +577,8 @@ func (b *Builder) Open(name string) error {
 	b.tags = append(b.tags, element{name: name, pending: true, void: voidTags[name]})
 	return nil
 }
+
+// Close ends the current element. It returns an error if there is no open element.
 func (b *Builder) Close() error {
 	if b.attr != "" || !b.content.IsText() {
 		return fmt.Errorf("builder.Close requires an HTML text context")

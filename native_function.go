@@ -11,6 +11,8 @@ import (
 // functions. Build it once with the bindings and reuse it across invocations.
 type NativeFunctionType struct{ native linkedNative }
 
+// NewNativeFunctionType prepares a function type for packing native functions with the
+// specified guest signature.
 func NewNativeFunctionType(signature Signature) (*NativeFunctionType, error) {
 	signature = copySignature(signature)
 	params, err := LayoutOf(signature.Params)

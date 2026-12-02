@@ -69,6 +69,7 @@ func registerRepresentationLocked(shape *Shape) RepresentationID {
 	return RepresentationID(n)
 }
 
+// Shape returns the registered shape, or nil for an unknown or zero representation ID.
 func (id RepresentationID) Shape() *Shape {
 	p := representationRegistry.shapes.Load()
 	if p == nil || id == 0 || uint64(id) >= uint64(len(*p)) {
@@ -96,4 +97,5 @@ func (v Value) Representation() RepresentationID {
 	return RepresentationID(v.R >> 32 & representationMask)
 }
 
+// Auxiliary extracts the low 32-bit payload from a typed pair.
 func (v Value) Auxiliary() uint32 { return uint32(v.R) }

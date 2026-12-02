@@ -10,6 +10,7 @@ import (
 	"github.com/andreyvit/evm/values"
 )
 
+// Guest memory access errors distinguish a nil pointer, invalid bounds, and a nil map assignment.
 var (
 	ErrNil    = errors.New("nil pointer dereference")
 	ErrBounds = errors.New("index or slice bounds out of range")

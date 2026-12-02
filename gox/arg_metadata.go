@@ -27,7 +27,7 @@ func (p Parameter) InputName() string {
 	return p.Name
 }
 
-func (c *compiler) collectArgDirectives(f *ast.FuncDecl) error {
+func (c *compiler) collectArgDirectives(f *ast.FuncDecl, builder string) error {
 	if f.Doc == nil {
 		return nil
 	}
@@ -121,7 +121,7 @@ func (c *compiler) collectArgDirectives(f *ast.FuncDecl) error {
 				return c.error(comment.Pos(), "unknown gox:arg option "+key)
 			}
 		}
-		if name == findBuilder(f.Type) && (override.optional != nil || override.legacyName != "" || override.ambient != "") {
+		if name == builder && (override.optional != nil || override.legacyName != "" || override.ambient != "") {
 			return c.error(comment.Pos(), "gox:arg cannot override the builder")
 		}
 		if override.ambient != "" && (override.optional != nil || override.implicit != nil || override.legacyName != "") {
@@ -171,7 +171,7 @@ func (c *compiler) captureParameters() {
 			if !ok || f.Recv != nil {
 				continue
 			}
-			builder := findBuilder(f.Type)
+			builder, _ := c.findBuilder(f.Type)
 			var params []Parameter
 			for _, field := range f.Type.Params.List {
 				for _, id := range field.Names {
@@ -219,12 +219,12 @@ func (c *compiler) importedArgDirectives(name string, sig *types.Signature) (map
 				continue
 			}
 			params := make([]string, sig.Params().Len())
+			var builder string
 			for i := range params {
-				typ := "any"
-				if types.TypeString(sig.Params().At(i).Type(), func(p *types.Package) string { return p.Name() }) == "*gox.Builder" {
-					typ = "*gox.Builder"
+				if i == 0 && (c.isComponentBuilder(sig.Params().At(i).Type()) || types.TypeString(sig.Params().At(i).Type(), func(p *types.Package) string { return p.Name() }) == "*gox.Builder") {
+					builder = sig.Params().At(i).Name()
 				}
-				params[i] = sig.Params().At(i).Name() + " " + typ
+				params[i] = sig.Params().At(i).Name() + " any"
 			}
 			files := token.NewFileSet()
 			file, err := parser.ParseFile(files, path+"."+name, "package imported\n"+strings.TrimSpace(fn.Doc)+"\nfunc "+name+"("+strings.Join(params, ",")+")", parser.ParseComments)
@@ -233,7 +233,7 @@ func (c *compiler) importedArgDirectives(name string, sig *types.Signature) (map
 			}
 			decl := file.Decls[0].(*ast.FuncDecl)
 			metadata := &compiler{files: files}
-			if err := metadata.collectArgDirectives(decl); err != nil {
+			if err := metadata.collectArgDirectives(decl, builder); err != nil {
 				return nil, err
 			}
 			result := make(map[string]argOverride)

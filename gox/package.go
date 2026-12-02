@@ -71,8 +71,9 @@ func (options Options) preprocessSources(entry string, sources map[string]string
 		return nil, err
 	}
 	c := &compiler{
-		implicitTypes: options.ImplicitTypes,
-		mappings:      map[string][]evm.SourcePosition{}, originals: map[string]*token.File{},
+		implicitTypes:         options.ImplicitTypes,
+		componentBuilderTypes: options.ComponentBuilderTypes,
+		mappings:              map[string][]evm.SourcePosition{}, originals: map[string]*token.File{},
 		outputMaps:  map[string]*generatedMap{},
 		packages:    packages,
 		environment: environment,
@@ -173,60 +174,6 @@ func (options Options) preprocessSources(entry string, sources map[string]string
 		}
 		c.originals[name] = c.files.File(file.Pos())
 		c.syntax = append(c.syntax, file)
-		for _, d := range file.Decls {
-			f, ok := d.(*ast.FuncDecl)
-			if !ok || f.Body == nil {
-				continue
-			}
-			if file, ok := c.template.files[name]; ok && f.Recv == nil && f.Name.Name != "init" && f.Name.Name != "_" {
-				file.Functions = append(file.Functions, f.Name.Name)
-				c.template.files[name] = file
-				c.template.functionFiles[f.Name.Name] = name
-			}
-			if err := c.collectArgDirectives(f); err != nil {
-				return nil, err
-			}
-			builder := findBuilder(f.Type)
-			if hasMarkup(f.Body) && builder == "" {
-				return nil, c.error(f.Pos(), "rendering functions require an explicit first *gox.Builder parameter")
-			}
-			if builder == "" {
-				continue
-			}
-			if len(f.Type.Params.List[0].Names) != 1 || f.Type.Params.List[0].Names[0].Name != builder {
-				return nil, c.error(f.Pos(), "the builder must be the first parameter")
-			}
-			if f.Type.Results != nil && len(f.Type.Results.List) > 0 {
-				if hasMarkup(f.Body) {
-					return nil, c.error(f.Pos(), "rendering functions must not return values")
-				}
-				// Ordinary Go helpers may accept a builder and return a value.
-				// They are callable from renderers, but are not render entries.
-				continue
-			}
-			if f.Recv != nil {
-				continue
-			}
-			if c.template.FunctionParameters == nil {
-				c.template.FunctionParameters = make(map[string][]Parameter)
-			}
-			for _, field := range f.Type.Params.List[1:] {
-				for _, id := range field.Names {
-					c.template.FunctionParameters[f.Name.Name] = append(c.template.FunctionParameters[f.Name.Name], Parameter{Name: id.Name, Type: nodeString(field.Type)})
-				}
-			}
-			if f.Name.Name == entry || name == entry && c.template.Entry == "" {
-				c.template.Entry = f.Name.Name
-				for _, field := range f.Type.Params.List[1:] {
-					for _, id := range field.Names {
-						c.template.Parameters = append(c.template.Parameters, Parameter{Name: id.Name, Type: nodeString(field.Type)})
-					}
-				}
-			}
-		}
-	}
-	if entry != "" && c.template.Entry == "" {
-		return nil, fmt.Errorf("renderer %q is missing", entry)
 	}
 	// The files still hold what the author wrote, so the limits are reported
 	// in the author's terms; lowered code is checked again with loweredGo.
@@ -249,7 +196,11 @@ func _goxMark(id int, args ...any) {}
 		if c.info == nil {
 			return nil, c.remapAnalysisError(err)
 		}
+		c.indexComponentBuilders()
 		if round == 0 {
+			if err := c.collectRenderers(entry, helper); err != nil {
+				return nil, err
+			}
 			undefined := map[evm.SourcePosition]string{}
 			if diagnostics, ok := err.(evmcompiler.Diagnostics); ok {
 				for _, d := range diagnostics {
@@ -315,15 +266,17 @@ func _goxMark(id int, args ...any) {}
 			if !ok || f.Body == nil {
 				continue
 			}
-			c.builder = findBuilder(f.Type)
-			state := c.initialState(c.builder != "")
+			builder, custom := c.findBuilder(f.Type)
+			c.builder = builder
+			state := c.initialState(builder != "" && !custom)
+			state.componentBuilder = custom
 			if err := c.block(f.Body, &state); err != nil {
 				return nil, err
 			}
 			if len(state.tags) != 0 {
 				return nil, c.error(f.End(), state.unclosedMessage())
 			}
-			if c.template.format == CSSFormat && c.builder != "" {
+			if c.template.format == CSSFormat && c.builder != "" && !custom {
 				if _, err := state.context.Text("</style>"); err != nil {
 					return nil, c.error(f.End(), err.Error())
 				}
@@ -366,6 +319,88 @@ func _goxMark(id int, args ...any) {}
 		return nil, c.remapCompileError(err)
 	}
 	return &Preprocessed{GeneratedSources: c.template.GeneratedSources, compiler: c}, nil
+}
+
+func (c *compiler) collectRenderers(entry string, helper *ast.File) error {
+	for _, file := range c.syntax {
+		if file == helper {
+			continue
+		}
+		name := c.files.File(file.Pos()).Name()
+		var literalErr error
+		if len(c.componentBuilderTypes) > 0 {
+			ast.Inspect(file, func(n ast.Node) bool {
+				if literalErr != nil {
+					return false
+				}
+				f, ok := n.(*ast.FuncLit)
+				if !ok || !hasMarkup(f.Body) {
+					return true
+				}
+				for i, field := range f.Type.Params.List {
+					if !c.isComponentBuilder(c.info.TypeOf(field.Type)) {
+						continue
+					}
+					if i != 0 {
+						literalErr = c.error(field.Pos(), "the builder must be the first parameter")
+					}
+					if len(field.Names) != 1 || field.Names[0].Name == "_" {
+						literalErr = c.error(field.Pos(), "markup requires a named builder parameter")
+					}
+					break
+				}
+				return literalErr == nil
+			})
+			if literalErr != nil {
+				return literalErr
+			}
+		}
+		for _, d := range file.Decls {
+			f, ok := d.(*ast.FuncDecl)
+			if !ok || f.Body == nil {
+				continue
+			}
+			if file, ok := c.template.files[name]; ok && f.Recv == nil && f.Name.Name != "init" && f.Name.Name != "_" {
+				file.Functions = append(file.Functions, f.Name.Name)
+				c.template.files[name] = file
+				c.template.functionFiles[f.Name.Name] = name
+			}
+			builder, _ := c.findBuilder(f.Type)
+			if err := c.collectArgDirectives(f, builder); err != nil {
+				return err
+			}
+			if hasMarkup(f.Body) && builder == "" {
+				if len(c.componentBuilderTypes) > 0 {
+					return c.error(f.Pos(), "rendering functions require an explicit first *gox.Builder or registered component builder parameter")
+				}
+				return c.error(f.Pos(), "rendering functions require an explicit first *gox.Builder parameter")
+			}
+			if builder == "" {
+				continue
+			}
+			if len(f.Type.Params.List[0].Names) != 1 || f.Type.Params.List[0].Names[0].Name != builder {
+				return c.error(f.Pos(), "the builder must be the first parameter")
+			}
+			if f.Type.Results != nil && len(f.Type.Results.List) > 0 {
+				if hasMarkup(f.Body) {
+					return c.error(f.Pos(), "rendering functions must not return values")
+				}
+				// Ordinary Go helpers may accept a builder and return a value.
+				// They are callable from renderers, but are not render entries.
+				continue
+			}
+			if f.Recv != nil {
+				continue
+			}
+			if f.Name.Name == entry || name == entry && c.template.Entry == "" {
+				c.template.Entry = f.Name.Name
+			}
+		}
+	}
+	if entry != "" && c.template.Entry == "" {
+		return fmt.Errorf("renderer %q is missing", entry)
+	}
+	return nil
 }
 
 // Compile validates the lowered Go and emits EVM bytecode, retaining the rendering plan.

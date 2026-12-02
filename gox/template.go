@@ -63,6 +63,11 @@ type Options struct {
 	ParseFrontmatter func([]byte) (any, error)
 	Format           Format
 	ImplicitTypes    []string
+	// ComponentBuilderTypes registers named pointer types, e.g. "*app/widgets.Builder".
+	// A renderer takes its builder first. GoX passes it to component calls and
+	// leaves output to those components. Ordinary Go calls can discard their results.
+	// Invoke this renderer through Program.EVM.
+	ComponentBuilderTypes []string
 	// Environment compiles against prepared packages instead of a package
 	// list. Functions that take packages must then receive none.
 	Environment *Environment

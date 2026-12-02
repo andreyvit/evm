@@ -7,6 +7,45 @@ import (
 	"slices"
 )
 
+// Match package identity, independent of the import name in the GoX file.
+func (c *compiler) isComponentBuilder(t types.Type) bool {
+	if len(c.componentBuilderTypes) == 0 || t == nil {
+		return false
+	}
+	ptr, ok := types.Unalias(t).(*types.Pointer)
+	if !ok {
+		return false
+	}
+	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+	if !ok || named.Obj().Pkg() == nil {
+		return false
+	}
+	return slices.Contains(c.componentBuilderTypes, "*"+named.Obj().Pkg().Path()+"."+named.Obj().Name())
+}
+
+// A component inherits the renderer's first parameter, even inside a slot.
+// Other locals of the same type are ordinary variables.
+func (c *compiler) indexComponentBuilders() {
+	if len(c.componentBuilderTypes) == 0 {
+		return
+	}
+	c.componentBuilders = make(map[*types.Scope]*types.Var)
+	for node, scope := range c.info.Scopes {
+		f, ok := node.(*ast.FuncType)
+		if !ok || f.Params == nil || len(f.Params.List) == 0 {
+			continue
+		}
+		first := f.Params.List[0]
+		if len(first.Names) != 1 {
+			continue
+		}
+		v, ok := c.info.Defs[first.Names[0]].(*types.Var)
+		if ok && c.isComponentBuilder(v.Type()) {
+			c.componentBuilders[scope] = v
+		}
+	}
+}
+
 func (c *compiler) parameterImplicit(p *types.Var, override argOverride) bool {
 	if p.Pkg() == c.pkg {
 		override = c.argOverrides[p.Pos()]
@@ -15,14 +54,34 @@ func (c *compiler) parameterImplicit(p *types.Var, override argOverride) bool {
 		return *override.implicit
 	}
 	name := types.TypeString(p.Type(), func(p *types.Package) string { return p.Path() })
-	return name == "*github.com/andreyvit/evm/gox.Builder" || name == "*gox.Builder" || name == "*evmruntime.Ambient" || name == "*github.com/andreyvit/evm/evmruntime.Ambient" || slices.Contains(c.implicitTypes, name)
+	return name == "*github.com/andreyvit/evm/gox.Builder" || name == "*gox.Builder" || name == "*evmruntime.Ambient" || name == "*github.com/andreyvit/evm/evmruntime.Ambient" || slices.Contains(c.implicitTypes, name) || c.isComponentBuilder(p.Type())
 }
 
 func (c *compiler) implicitValue(p *types.Var, override argOverride, pos token.Pos) ast.Expr {
 	if !c.parameterImplicit(p, override) {
 		return nil
 	}
+	if c.isComponentBuilder(p.Type()) {
+		scope := c.scope(pos)
+		for s := scope; s != nil; s = s.Parent() {
+			if b := c.componentBuilders[s]; b != nil {
+				_, visible := scope.LookupParent(b.Name(), pos)
+				if visible == b && types.Identical(b.Type(), p.Type()) {
+					return &ast.Ident{Name: b.Name(), NamePos: pos}
+				}
+				break
+			}
+		}
+		return nil
+	}
 	if types.TypeString(p.Type(), func(p *types.Package) string { return p.Name() }) == "*gox.Builder" {
+		if len(c.componentBuilders) > 0 {
+			for scope := c.scope(pos); scope != nil; scope = scope.Parent() {
+				if c.componentBuilders[scope] != nil {
+					return nil
+				}
+			}
+		}
 		if name := c.builderAt(pos); name != "" {
 			return ast.NewIdent(name)
 		}

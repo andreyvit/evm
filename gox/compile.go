@@ -22,17 +22,19 @@ import (
 )
 
 type compiler struct {
-	syntheticPos      token.Pos
-	ambientCaptures   map[token.Pos]ambientCapture
-	importedOverrides map[string]map[string]argOverride
-	resolvedCalls     map[*ast.CallExpr]bool
-	argOverrides      map[token.Pos]argOverride
-	implicitTypes     []string
-	resolveErr        error
-	syntax            []*ast.File
-	mappings          map[string][]evm.SourcePosition
-	originals         map[string]*token.File
-	outputMaps        map[string]*generatedMap
+	syntheticPos          token.Pos
+	ambientCaptures       map[token.Pos]ambientCapture
+	importedOverrides     map[string]map[string]argOverride
+	resolvedCalls         map[*ast.CallExpr]bool
+	argOverrides          map[token.Pos]argOverride
+	implicitTypes         []string
+	componentBuilderTypes []string
+	componentBuilders     map[*types.Scope]*types.Var
+	resolveErr            error
+	syntax                []*ast.File
+	mappings              map[string][]evm.SourcePosition
+	originals             map[string]*token.File
+	outputMaps            map[string]*generatedMap
 
 	fixedOperations map[ast.Stmt]int
 	componentCalls  map[*ast.CallExpr]bool
@@ -53,13 +55,14 @@ type compiler struct {
 	sequence        int
 }
 type renderState struct {
-	rendering bool
-	context   ht.Context
-	tags      []string // An empty name denotes a fragment, which emits no tag.
+	rendering        bool
+	componentBuilder bool
+	context          ht.Context
+	tags             []string // An empty name denotes a fragment, which emits no tag.
 }
 
 func (s renderState) clone() renderState {
-	return renderState{rendering: s.rendering, context: s.context.Clone(), tags: slices.Clone(s.tags)}
+	return renderState{rendering: s.rendering, componentBuilder: s.componentBuilder, context: s.context.Clone(), tags: slices.Clone(s.tags)}
 }
 
 func (s renderState) unclosedMessage() string {
@@ -109,13 +112,19 @@ func hasMarkup(n *ast.BlockStmt) bool {
 	})
 	return found
 }
-func findBuilder(ft *ast.FuncType) string {
+func (c *compiler) findBuilder(ft *ast.FuncType) (string, bool) {
 	for _, f := range ft.Params.List {
-		if nodeString(f.Type) == "*gox.Builder" && len(f.Names) > 0 {
-			return f.Names[0].Name
+		if len(f.Names) == 0 {
+			continue
+		}
+		if c.isComponentBuilder(c.info.TypeOf(f.Type)) {
+			return f.Names[0].Name, true
+		}
+		if nodeString(f.Type) == "*gox.Builder" {
+			return f.Names[0].Name, false
 		}
 	}
-	return ""
+	return "", false
 }
 func isIdent(e ast.Expr, name string) bool { x, ok := e.(*ast.Ident); return ok && x.Name == name }
 func sel(pkg, name string) *ast.SelectorExpr {
@@ -384,6 +393,9 @@ func (c *compiler) block(block *ast.BlockStmt, state *renderState) error {
 	for _, stmt := range block.List {
 		var literalErr error
 		ast.Inspect(stmt, func(node ast.Node) bool {
+			if literalErr != nil {
+				return false
+			}
 			f, ok := node.(*ast.FuncLit)
 			if !ok {
 				return true
@@ -408,11 +420,12 @@ func (c *compiler) block(block *ast.BlockStmt, state *renderState) error {
 				c.loweredFuncs = map[*ast.FuncLit]bool{}
 			}
 			c.loweredFuncs[f] = true
-			nested := renderState{rendering: c.slotFuncs[f]}
+			nested := renderState{rendering: c.slotFuncs[f], componentBuilder: state.componentBuilder}
 			outerTargets := c.branchTargets
 			outerBuilder := c.builder
-			if builder := findBuilder(f.Type); builder != "" {
+			if builder, custom := c.findBuilder(f.Type); builder != "" {
 				c.builder = builder
+				nested.componentBuilder = custom
 			}
 			c.branchTargets = nil
 			literalErr = c.block(f.Body, &nested)
@@ -430,6 +443,9 @@ func (c *compiler) block(block *ast.BlockStmt, state *renderState) error {
 		case *ast.ExprStmt:
 			if call, ok := n.X.(*ast.CallExpr); ok {
 				if m, ok := c.marker(call); ok {
+					if state.componentBuilder {
+						return c.error(call.Pos(), "custom builder markup requires a component tag")
+					}
 					ops, err := c.markup(m, call.Args[1:], state)
 					if err != nil {
 						return err
@@ -439,7 +455,11 @@ func (c *compiler) block(block *ast.BlockStmt, state *renderState) error {
 				}
 			}
 			call, _ := n.X.(*ast.CallExpr)
-			if len(state.tags) > 0 || state.rendering || c.componentCalls[call] {
+			if state.componentBuilder {
+				if call == nil {
+					return c.error(n.Pos(), "use a component to render a value with a custom builder")
+				}
+			} else if len(state.tags) > 0 || state.rendering || c.componentCalls[call] {
 				op, err := c.output(n.X, state)
 				if err != nil {
 					return err

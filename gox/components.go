@@ -210,6 +210,9 @@ func (c *compiler) components() (bool, error) {
 					}
 					value := c.implicitValue(param, overrides[key], stmt.Pos())
 					if value == nil {
+						if types.TypeString(param.Type(), func(p *types.Package) string { return p.Name() }) == "*gox.Builder" {
+							return c.error(stmt.Pos(), m.name+" requires an HTML builder")
+						}
 						return c.error(stmt.Pos(), "missing required component input "+key)
 					}
 					actual = append(actual, value)

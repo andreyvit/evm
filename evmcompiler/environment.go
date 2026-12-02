@@ -72,6 +72,16 @@ func throwaway(packages []evm.Package) *Environment {
 // Packages returns the packages the environment was built from.
 func (env *Environment) Packages() []evm.Package { return slices.Clone(env.packages) }
 
+// ImportNames returns the declared package names for the import paths
+// accepted by this prepared environment.
+func (env *Environment) ImportNames() map[string]string {
+	names := make(map[string]string, len(env.real.imported))
+	for path, pkg := range env.real.imported {
+		names[path] = pkg.Name()
+	}
+	return names
+}
+
 // Shapes returns the storage shapes of the host types. The modules the
 // environment compiles list a selection of them, the same shapes every time,
 // along with shapes of their own. The shapes never change.

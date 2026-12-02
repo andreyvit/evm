@@ -140,18 +140,21 @@ func (o Options) FormatSource(filename, source string, packages ...evm.Package) 
 	if err != nil {
 		return "", err
 	}
-	if o.Environment != nil {
-		if len(packages) != 0 {
-			return "", fmt.Errorf("Options.Environment supplies the packages; pass none")
-		}
-		packages = o.Environment.packages
+	if o.Environment != nil && len(packages) != 0 {
+		return "", fmt.Errorf("Options.Environment supplies the packages; pass none")
 	}
-	addFormattingImports(files, file, packages)
+	var importOptions *imports.Options
+	if o.Environment != nil {
+		organizeEnvironmentImports(files, file, o.Environment.importNames)
+		importOptions = &imports.Options{FormatOnly: true, Comments: true, TabIndent: true, TabWidth: 8}
+	} else {
+		addFormattingImports(files, file, packages)
+	}
 	var buf bytes.Buffer
 	if err := format.Node(&buf, files, file); err != nil {
 		return "", err
 	}
-	out, err := imports.Process(filename, buf.Bytes(), nil)
+	out, err := imports.Process(filename, buf.Bytes(), importOptions)
 	if err != nil {
 		return "", err
 	}
@@ -325,6 +328,39 @@ func addFormattingImports(files *token.FileSet, file *ast.File, packages []evm.P
 		}
 		delete(names, name)
 	}
+	addUsedImports(files, file, names, selectorNames(file))
+}
+
+// A prepared environment supplies all legal guest packages. Looking for
+// unresolved selectors on disk can mistake a sibling file's variable for
+// a package and walks directories unrelated to the guest.
+func organizeEnvironmentImports(files *token.FileSet, file *ast.File, paths map[string]string) {
+	names := make(map[string]string, len(paths))
+	for p, name := range paths {
+		if _, exists := names[name]; exists {
+			names[name] = "" // ambiguous without an explicit import
+		} else {
+			names[name] = p
+		}
+	}
+	used := selectorNames(file)
+	for _, imp := range slices.Clone(file.Imports) {
+		p, _ := strconv.Unquote(imp.Path.Value)
+		name := paths[p]
+		alias := ""
+		if imp.Name != nil {
+			alias = imp.Name.Name
+			name = alias
+		}
+		delete(names, name)
+		if name != "" && name != "." && name != "_" && !used[name] {
+			astutil.DeleteNamedImport(files, file, alias, p)
+		}
+	}
+	addUsedImports(files, file, names, used)
+}
+
+func selectorNames(file *ast.File) map[string]bool {
 	used := map[string]bool{}
 	ast.Inspect(file, func(n ast.Node) bool {
 		if sel, ok := n.(*ast.SelectorExpr); ok {
@@ -334,6 +370,10 @@ func addFormattingImports(files *token.FileSet, file *ast.File, packages []evm.P
 		}
 		return true
 	})
+	return used
+}
+
+func addUsedImports(files *token.FileSet, file *ast.File, names map[string]string, used map[string]bool) {
 	var keys []string
 	for name, p := range names {
 		if p != "" && used[name] {

@@ -305,3 +305,34 @@ func Page(b *gox.Builder, name string) {
 		t.Fatalf("%v\n%s", err, bare)
 	}
 }
+
+func TestFormatPreparedEnvironmentOrganizesOnlyGuestImports(t *testing.T) {
+	env, err := gox.NewEnvironment(appPackage())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const source = `package views
+import unused "math"
+import s "strings"
+func Page(b *gox.Builder, title string) {
+	httptest.NewServer()
+	<app.Badge title={s.TrimSpace(fmt.Sprint(title))} />
+}`
+	opts := gox.Options{Environment: env}
+	got, err := opts.FormatSource("page.gox", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{`"fmt"`, `s "strings"`, `"example.com/app"`, `"github.com/andreyvit/evm/gox"`, "httptest.NewServer()"} {
+		if !strings.Contains(got, part) {
+			t.Fatalf("missing %s in %s", part, got)
+		}
+	}
+	if strings.Contains(got, `"math"`) || strings.Contains(got, `"net/http/httptest"`) {
+		t.Fatal(got)
+	}
+	again, err := opts.FormatSource("page.gox", got)
+	if err != nil || again != got {
+		t.Fatalf("not idempotent: %v\n%s", err, again)
+	}
+}

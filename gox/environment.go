@@ -18,8 +18,9 @@ import (
 // in Options.Environment check only their own sources. An Environment never
 // changes and is safe for concurrent use.
 type Environment struct {
-	compiler *evmcompiler.Environment
-	packages []evm.Package
+	compiler    *evmcompiler.Environment
+	packages    []evm.Package
+	importNames map[string]string
 }
 
 // NewEnvironment prepares the packages. It fails if any package cannot be
@@ -30,7 +31,7 @@ func NewEnvironment(packages ...evm.Package) (*Environment, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Environment{compiler: compiler, packages: all}, nil
+	return &Environment{compiler: compiler, packages: all, importNames: compiler.ImportNames()}, nil
 }
 
 // Compiler returns the prepared packages for compiling ordinary Go with

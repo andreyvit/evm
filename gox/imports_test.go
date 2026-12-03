@@ -336,3 +336,160 @@ func Page(b *gox.Builder, title string) {
 		t.Fatalf("not idempotent: %v\n%s", err, again)
 	}
 }
+
+func TestFormatPreparedEnvironmentStripsUnusedNonGuestImports(t *testing.T) {
+	env, err := gox.NewEnvironment(appPackage())
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := gox.Options{Environment: env}
+	draft := gox.Options{Environment: env, AllowMissingPackage: true}
+	for _, tt := range []struct {
+		name, source string
+		opts         gox.Options
+		want, never  []string
+	}{
+		{
+			name: "unused httptest os and v2",
+			source: `package views
+import (
+	"example.com/foo/v2"
+	"net/http/httptest"
+	"os"
+)
+func Page(b *gox.Builder) {
+	<p>"Hi"</p>
+}`,
+			want:  []string{`"github.com/andreyvit/evm/gox"`},
+			never: []string{`"net/http/httptest"`, `"os"`, `"example.com/foo/v2"`},
+		},
+		{
+			name: "draft adds guest imports and strips os",
+			source: `import "os"
+func Card(b *gox.Builder) {
+	<p>fmt.Sprint(app.Badge("x"))</p>
+}`,
+			opts:  draft,
+			want:  []string{`"fmt"`, `"example.com/app"`, `"github.com/andreyvit/evm/gox"`},
+			never: []string{`"os"`},
+		},
+		{
+			name: "sibling var cfg.Title strips httptest",
+			source: `package views
+import "net/http/httptest"
+func Page(b *gox.Builder) {
+	<p>cfg.Title</p>
+}`,
+			want:  []string{`"github.com/andreyvit/evm/gox"`, "cfg.Title"},
+			never: []string{`"net/http/httptest"`},
+		},
+		{
+			name: "used httptest kept",
+			source: `package views
+import "net/http/httptest"
+func Page(b *gox.Builder) {
+	httptest.NewServer()
+	<p>"Hi"</p>
+}`,
+			want: []string{`"net/http/httptest"`, "httptest.NewServer()"},
+		},
+		{
+			name: "used go-qrcode kept as qrcode",
+			source: `package views
+import "github.com/skip2/go-qrcode"
+func Page(b *gox.Builder) {
+	qrcode.WriteFile()
+	<p>"Hi"</p>
+}`,
+			want: []string{`"github.com/skip2/go-qrcode"`, "qrcode.WriteFile()"},
+		},
+		{
+			name: "used foo/v2 kept",
+			source: `package views
+import "example.com/foo/v2"
+func Page(b *gox.Builder) {
+	foo.Bar()
+	<p>"Hi"</p>
+}`,
+			want: []string{`"example.com/foo/v2"`, "foo.Bar()"},
+		},
+		{
+			name: "go-fmt collision keeps unknown import without guest fmt",
+			source: `package views
+import "example.com/go-fmt"
+func Page(b *gox.Builder, title string) {
+	fmt.Println(title)
+	<p>"Hi"</p>
+}`,
+			want:  []string{`"example.com/go-fmt"`, "fmt.Println(title)"},
+			never: []string{`"fmt"`},
+		},
+		{
+			name: "used yaml.v3 kept as yaml",
+			source: `package views
+import "gopkg.in/yaml.v3"
+func Page(b *gox.Builder, v any) {
+	yaml.Marshal(v)
+	<p>"Hi"</p>
+}`,
+			want: []string{`"gopkg.in/yaml.v3"`, "yaml.Marshal(v)"},
+		},
+		{
+			name: "fmt.v2 collision keeps unknown import without guest fmt",
+			source: `package views
+import "example.com/fmt.v2"
+func Page(b *gox.Builder, title string) {
+	fmt.Println(title)
+	<p>"Hi"</p>
+}`,
+			want:  []string{`"example.com/fmt.v2"`, "fmt.Println(title)"},
+			never: []string{`"fmt"`},
+		},
+		{
+			name: "fmt-extra collision keeps unknown import without guest fmt",
+			source: `package views
+import "example.com/fmt-extra"
+func Page(b *gox.Builder, title string) {
+	fmt.Println(title)
+	<p>"Hi"</p>
+}`,
+			want:  []string{`"example.com/fmt-extra"`, "fmt.Println(title)"},
+			never: []string{`"fmt"`},
+		},
+		{
+			name: "unimported httptest not added",
+			source: `package views
+func Page(b *gox.Builder) {
+	httptest.NewServer()
+	<p>"Hi"</p>
+}`,
+			want:  []string{"httptest.NewServer()"},
+			never: []string{`"net/http/httptest"`},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			o := tt.opts
+			if o.Environment == nil {
+				o = opts
+			}
+			got, err := o.FormatSource("page.gox", tt.source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, part := range tt.want {
+				if !strings.Contains(got, part) {
+					t.Fatalf("missing %s in %s", part, got)
+				}
+			}
+			for _, part := range tt.never {
+				if strings.Contains(got, part) {
+					t.Fatalf("unexpected %s in %s", part, got)
+				}
+			}
+			again, err := o.FormatSource("page.gox", got)
+			if err != nil || again != got {
+				t.Fatalf("not idempotent: %v\n%s", err, again)
+			}
+		})
+	}
+}

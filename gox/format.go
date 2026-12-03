@@ -346,18 +346,42 @@ func organizeEnvironmentImports(files *token.FileSet, file *ast.File, paths map[
 	used := selectorNames(file)
 	for _, imp := range slices.Clone(file.Imports) {
 		p, _ := strconv.Unquote(imp.Path.Value)
-		name := paths[p]
 		alias := ""
+		name := paths[p]
 		if imp.Name != nil {
 			alias = imp.Name.Name
 			name = alias
+		} else if name == "" {
+			name = assumedImportName(p)
 		}
-		delete(names, name)
 		if name != "" && name != "." && name != "_" && !used[name] {
 			astutil.DeleteNamedImport(files, file, alias, p)
+		} else {
+			delete(names, name)
 		}
 	}
 	addUsedImports(files, file, names, used)
+}
+
+// assumedImportName is the local identifier goimports would pick when the
+// package is not on disk: last path segment, parent for a major-version /vN,
+// a leading go- prefix stripped, and truncated at the first non-identifier rune.
+func assumedImportName(p string) string {
+	name := path.Base(p)
+	if strings.HasPrefix(name, "v") {
+		if _, err := strconv.Atoi(name[1:]); err == nil {
+			if dir := path.Dir(p); dir != "." && dir != "/" {
+				name = path.Base(dir)
+			}
+		}
+	}
+	name = strings.TrimPrefix(name, "go-")
+	if i := strings.IndexFunc(name, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_'
+	}); i >= 0 {
+		name = name[:i]
+	}
+	return name
 }
 
 func selectorNames(file *ast.File) map[string]bool {

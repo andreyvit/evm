@@ -148,3 +148,58 @@ func TestRunScopeCountsAgeBeforeGuestEntry(t *testing.T) {
 		t.Fatalf("run returned %v, cleanup %v, result %v", err, detached, out)
 	}
 }
+
+func TestCheckBudget(t *testing.T) {
+	t.Run("soft deadline", func(t *testing.T) {
+		var scope *evm.BudgetScope
+		var checkErr error
+		p := evm.Package{Path: "host", Functions: []evm.ExternalFunction{
+			{Name: "Run", Call: func(c *evm.VM) error {
+				scope = c.NarrowCPUBudget(10*time.Millisecond, time.Second)
+				defer scope.End(c)
+				if err := c.CheckBudget(); err != nil {
+					return err
+				}
+				time.Sleep(25 * time.Millisecond)
+				checkErr = c.CheckBudget()
+				return checkErr
+			}},
+		}}
+		m, err := evmcompiler.Compile("main.go", `import "host"; func Main(){ host.Run() }`, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		program, err := evm.Link(m, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = evmtest.New(program).RunWithBudget(context.Background(), "Main", nil, nil, evm.Budget{UnlimitedSteps: true, Duration: time.Second})
+		if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(checkErr, context.DeadlineExceeded) {
+			t.Fatalf("got run=%v check=%v, want DeadlineExceeded", err, checkErr)
+		}
+	})
+
+	t.Run("canceled context", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		var checkErr error
+		p := evm.Package{Path: "host", Functions: []evm.ExternalFunction{
+			{Name: "Run", Call: func(c *evm.VM) error {
+				cancel()
+				checkErr = c.CheckBudget()
+				return checkErr
+			}},
+		}}
+		m, err := evmcompiler.Compile("main.go", `import "host"; func Main(){ host.Run() }`, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		program, err := evm.Link(m, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = evmtest.New(program).RunWithBudget(ctx, "Main", nil, nil, evm.Budget{UnlimitedSteps: true, Duration: time.Second})
+		if !errors.Is(err, context.Canceled) || !errors.Is(checkErr, context.Canceled) {
+			t.Fatalf("got run=%v check=%v, want Canceled", err, checkErr)
+		}
+	})
+}

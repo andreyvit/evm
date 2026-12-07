@@ -123,6 +123,19 @@ func (c *VM) NarrowCPUBudgetFrom(start time.Time, soft, hard time.Duration) *Bud
 	return s
 }
 
+// CheckBudget reports whether the active invocation or budget scope has
+// exceeded its step limit, soft or hard deadline, or host cancellation.
+func (c *VM) CheckBudget() error {
+	b := c.budget
+	if b == nil {
+		return nil
+	}
+	if err := b.check(b.remaining); err != nil {
+		return err
+	}
+	return deadlineErr(b.ctx)
+}
+
 // IncreaseCPUBudget adds wall time to the current scope, capped by the host.
 func (c *VM) IncreaseCPUBudget(ms uint64) error {
 	b := c.budget

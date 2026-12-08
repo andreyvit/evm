@@ -22,12 +22,6 @@ func (b *Binding) TryDecodeRecord(r Record, dst reflect.Value) error {
 	return decodeRecord(b.root, b, r, dst)
 }
 
-// TryDecodeRecord has the same semantics as Binding.TryDecodeRecord and uses
-// this projection's field mapping when decoding modeled data.
-func (p *Projection) TryDecodeRecord(r Record, dst reflect.Value) error {
-	return decodeRecord(p.root, nil, r, dst)
-}
-
 func decodeRecord(target *nativePlan, binding *Binding, r Record, dst reflect.Value) (err error) {
 	defer func() {
 		if x := recover(); x != nil {
@@ -50,7 +44,7 @@ func decodeRecord(target *nativePlan, binding *Binding, r Record, dst reflect.Va
 		return msgpack.TryDecode(source.msg.Raw(), dst)
 	}
 	raw := r.Snapshot().Raw()
-	if binding != nil {
+	if binding != nil && !binding.IsPartial() {
 		return binding.TryDecode(raw, dst)
 	}
 	dst.SetZero()

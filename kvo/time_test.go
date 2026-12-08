@@ -24,12 +24,11 @@ func TestTimestampRepresentations(t *testing.T) {
 	at := kvo.NewTimeProp(s, 1, "at")
 	model := kvo.NewModel(s, typ, func(b *kvo.ModelBuilder) { b.Prop(at) })
 	binding := kvo.Bind(reflect.TypeFor[row](), model)
-	projection := kvo.Project(reflect.TypeFor[row](), model, nil)
 	times := []time.Time{{}, time.Unix(0, 0), time.Unix(0, -1), time.Unix(1234567890, 123456789), time.Date(1, 1, 1, 0, 0, 0, 1, time.UTC), time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC), time.Date(2026, 11, 10, 12, 0, 0, 123456789, time.FixedZone("offset", 18000))}
 	for _, want := range times {
 		row := &row{At: want}
-		native := projection.Record(reflect.ValueOf(row))
-		packed := projection.MessagePack(msgpack.Encode(nil, reflect.ValueOf(row)))
+		native := binding.Record(reflect.ValueOf(row))
+		packed := binding.MessagePack(msgpack.Encode(nil, reflect.ValueOf(row)))
 		records := []kvo.Record{native, packed, packed.Fastest()}
 		encoded := []kvo.Record{packed}
 		for _, layout := range []row2.Layout{row2.Fast2, row2.Compact2} {

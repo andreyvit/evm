@@ -289,12 +289,12 @@ not supported.
 
 ## Metadata lifetime
 
-`kvo.Bind(goType, model)` and `kvo.Project(goType, model, nil)` return a cached
-plan for that `(goType, model)` pair, so calling them again allocates no plan
-and no new representation ID (bindings and projections of the same pair remain
-distinct plans). Plans with an explicit field map, `WithGenerated`, or
-`WithNativeSchema` are built fresh each time—construct them once during setup
-and reuse them, just like schemas, models, and typed properties.
+`kvo.Bind(goType, model)` returns a cached plan for that `(goType, model)` pair,
+so calling it again allocates no plan and no new representation ID (both
+complete and partial models are cached). Plans built with `kvo.BindFields` (with
+a non-nil field map), `WithGenerated`, or `WithNativeSchema` are built fresh
+each time—construct them once during setup and reuse them, just like schemas,
+models, and typed properties.
 
 Records and collections look up metadata in descriptor tables indexed by
 representation ID: one atomic slice load and one index. Registration, growth,

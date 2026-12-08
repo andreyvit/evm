@@ -151,7 +151,7 @@ func (p *nativePlan) emitMessagePack(w *row2.Writer, raw msgpack.View, key uint6
 		w.Finish(keep || !raw.Nil())
 	default:
 		value := p.messagePackScalar(raw)
-		if keep || p.kind == nativeBytes && !raw.Nil() {
+		if keep || p.kind == nativeBytes && p.typ.Kind() == reflect.Slice && !raw.Nil() {
 			w.PutPresent(key, text, value, p.encoding())
 		} else {
 			w.Put(key, text, value, p.encoding())
@@ -196,10 +196,25 @@ func (p *nativePlan) messagePackScalar(raw msgpack.View) values.Value {
 			return values.Float32(float32(n))
 		}
 		return values.Float(n)
-	case nativeString, nativeBytes:
+	case nativeString:
 		return values.Bytes(raw.Bytes())
+	case nativeBytes:
+		b := raw.Bytes()
+		if p.typ.Kind() == reflect.Array && isAllZeroBytes(b) {
+			return values.Value{}
+		}
+		return values.Bytes(b)
 	}
 	panic(row2.ErrType)
+}
+
+func isAllZeroBytes(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func (r recordView) messagePackSnapshot() row2.View {

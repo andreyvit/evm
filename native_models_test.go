@@ -44,7 +44,7 @@ func TestNativeModelAny(t *testing.T) {
 	alt := &anyModelAlternate{"second"}
 	binding := kvo.Bind(reflect.TypeFor[AnyModelRow](), model)
 	encoded := binding.Encoded(row2.Trusted(binding.Encode(nil, reflect.ValueOf(row).Elem(), row2.Fast2)))
-	input := []any{row, alt, (*AnyModelRow)(nil), (*anyModelAlternate)(nil), encoded, binding.Record(reflect.ValueOf(row)), kvo.Project(reflect.TypeFor[AnyModelRow](), model, nil).Record(reflect.ValueOf(row)), *row}
+	input := []any{row, alt, (*AnyModelRow)(nil), (*anyModelAlternate)(nil), encoded, binding.Record(reflect.ValueOf(row)), kvo.BindFields(reflect.TypeFor[AnyModelRow](), model, kvo.FieldMap{reflect.TypeFor[AnyModelRow](): {1: "Name"}}).Record(reflect.ValueOf(row)), *row}
 	checks := 0
 	host := evm.Package{Path: "host", Functions: []evm.ExternalFunction{
 		{Name: "Get", Signature: evm.Signature{Params: []*values.Type{values.IntType}, Results: []*values.Type{values.AnyType}}, Call: func(c *evm.VM) error {

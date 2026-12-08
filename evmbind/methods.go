@@ -107,7 +107,7 @@ func RegisterMethods(pkg *evm.Package, methods []Method, opt MethodOptions) erro
 				return fmt.Errorf("evmbind: duplicate method %s.%s", receiver.Name, m.name)
 			}
 		}
-		if m.model.PropBySelector(m.name) != nil {
+		if prop := m.model.PropBySelector(m.name); prop != nil && m.model.IsExposedToEVMGuests(prop.Code()) {
 			return fmt.Errorf("evmbind: method %s.%s conflicts with a property", receiver.Name, m.name)
 		}
 		adapter, found := opt.Static[f.symbol]

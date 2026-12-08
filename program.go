@@ -629,9 +629,17 @@ func (e *LinkEnvironment) link(m *Module, hostData any) (*Program, error) {
 			if prop == nil {
 				return nil, fmt.Errorf("unknown KVO property %d", op.Index)
 			}
+			if !frozen.Model.IsExposedToEVMGuests(op.Index) {
+				return nil, fmt.Errorf("KVO property %d of %s is not exposed to EVM guests", op.Index, frozen.Name)
+			}
 			flags := frozen.Model.PropFlags(op.Index)
 			op.step = row2.Step{Key: op.Index, Options: kvo.WriteOptions(flags)}
 			op.childModel = prop.TypeModel()
+			if op.Kind == ExtendedGetChildKey {
+				if op.childModel == nil || !op.childModel.IsExposedToEVMGuests(op.ChildKey) {
+					return nil, fmt.Errorf("KVO child property %d of %s is not exposed to EVM guests", op.ChildKey, frozen.Name)
+				}
+			}
 			compact := op.Shape != nil && op.Shape.CellStruct != nil
 			if value := e.valueModelOf(op.childModel); value != nil {
 				// Scripts read this child as a struct value, on a read-only

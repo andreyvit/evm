@@ -14,6 +14,10 @@ import (
 type JSONOptions struct {
 	Context context.Context
 	Charge  func(uint64) error
+	// IncludeUnexposedToEVMGuests includes properties marked DoNotExposeToEVMGuests
+	// (and properties referencing models marked DoNotExposeToEVMGuests).
+	// Default false omits them (fail-closed for guest-facing JSON).
+	IncludeUnexposedToEVMGuests bool
 }
 
 // ToJSON copies schema properties into JSON data, retaining native scalar codecs.
@@ -42,11 +46,23 @@ func jsonCheck(o JSONOptions, n uint64, depth int) error {
 }
 func jsonObject(r recordView, model *Model, o JSONOptions, depth int) (map[string]any, error) {
 	props := model.AllProps()
-	if err := jsonCheck(o, 64+uint64(len(props))*128, depth); err != nil {
+	count := len(props)
+	if !o.IncludeUnexposedToEVMGuests {
+		count = 0
+		for _, prop := range props {
+			if model.IsExposedToEVMGuests(prop.Code()) {
+				count++
+			}
+		}
+	}
+	if err := jsonCheck(o, 64+uint64(count)*128, depth); err != nil {
 		return nil, err
 	}
-	out := make(map[string]any, len(props))
+	out := make(map[string]any, count)
 	for _, prop := range props {
+		if !o.IncludeUnexposedToEVMGuests && !model.IsExposedToEVMGuests(prop.Code()) {
+			continue
+		}
 		var v any
 		var err error
 		if child := prop.AnyType().Model(); child != nil {

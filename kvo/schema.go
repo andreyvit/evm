@@ -158,6 +158,9 @@ func NewProp(schema *Schema, code PropCode, name string, typ AnyType, build func
 	if build != nil {
 		b := PropBuilder{}
 		build(&b)
+		if b.Flags&DoNotExposeToEVMGuests != 0 {
+			panic(fmt.Errorf("%w: DoNotExposeToEVMGuests is a per-model property flag and cannot be set on NewProp", ErrPropOption))
+		}
 		p.defaultFlags = b.Flags
 	}
 	schema.addProp(p)
@@ -197,16 +200,18 @@ type ModelDefinition struct {
 // Model describes which schema properties belong to a record type and how their names
 // resolve.
 type Model struct {
-	primaryKey     PropImpl
-	schema         *Schema
-	code           uint64
-	name           string
-	rowName        string
-	props          []*PropInstance
-	entityType     *EntityType
-	nativeStructs  map[reflect.Type]*NativeStruct
-	nativeFields   map[reflect.Type]*nativebind.Struct
-	nativeCompiled uint32
+	primaryKey             PropImpl
+	schema                 *Schema
+	code                   uint64
+	name                   string
+	rowName                string
+	partial                bool
+	doNotExposeToEVMGuests bool
+	props                  []*PropInstance
+	entityType             *EntityType
+	nativeStructs          map[reflect.Type]*NativeStruct
+	nativeFields           map[reflect.Type]*nativebind.Struct
+	nativeCompiled         uint32
 
 	densePropCount int
 	flexPropCount  int
@@ -253,6 +258,11 @@ func NewModel(schema *Schema, entityType *EntityType, build func(b *ModelBuilder
 
 	b := ModelBuilder{model: model}
 	build(&b)
+	if model.doNotExposeToEVMGuests {
+		for _, pi := range model.props {
+			pi.Flags |= DoNotExposeToEVMGuests
+		}
+	}
 	slices.Sort(model.selectors)
 
 	model.fixedWords = 1 + model.densePropCount
@@ -280,6 +290,50 @@ func NewModel(schema *Schema, entityType *EntityType, build func(b *ModelBuilder
 
 // RowName is an optional virtual row type name; it does not change stored identity.
 func (model *Model) RowName() string { return model.rowName }
+
+// IsPartial reports whether the model intentionally omits persisted fields of its
+// Go struct. Partial models can be bound with Bind for view/projection access,
+// but reject full-row packed codec operations.
+func (model *Model) IsPartial() bool { return model != nil && model.partial }
+
+// IsModelExposedToEVMGuests reports whether the model itself may be exposed to
+// EVM guests. It returns false when model is nil or was marked with
+// ModelBuilder.DoNotExposeToEVMGuests.
+func (model *Model) IsModelExposedToEVMGuests() bool {
+	return model != nil && !model.doNotExposeToEVMGuests
+}
+
+// IsExposedToEVMGuests reports whether property code on model is exposed to
+// EVM guests. It returns false if model is nil or marked DoNotExposeToEVMGuests,
+// if code is not declared on model, if the property instance carries
+// DoNotExposeToEVMGuests, or if the property's type references a model marked
+// DoNotExposeToEVMGuests (directly or through lists/maps).
+func (model *Model) IsExposedToEVMGuests(code PropCode) bool {
+	if model == nil || model.doNotExposeToEVMGuests {
+		return false
+	}
+	pi := model.propsByCode[code]
+	if pi == nil || pi.Flags&DoNotExposeToEVMGuests != 0 {
+		return false
+	}
+	return typeExposedToEVMGuests(pi.Prop.AnyType())
+}
+
+func typeExposedToEVMGuests(t AnyType) bool {
+	if t == nil {
+		return true
+	}
+	if child := t.Model(); child != nil {
+		return !child.doNotExposeToEVMGuests
+	}
+	switch t := t.(type) {
+	case *ListType:
+		return typeExposedToEVMGuests(t.ItemType())
+	case *MapType:
+		return typeExposedToEVMGuests(t.MapKeyType()) && typeExposedToEVMGuests(t.ItemType())
+	}
+	return true
+}
 
 // Name returns the registered name.
 func (model *Model) Name() string {
@@ -368,6 +422,16 @@ type ModelBuilder struct {
 // SetRowName overrides the generated row type name for this model.
 func (b *ModelBuilder) SetRowName(name string) { b.model.rowName = name }
 
+// Partial marks the model as an intentional partial view of its Go struct.
+// Bind skips completeness checks on partial models and rejects full-row packed
+// codec operations.
+func (b *ModelBuilder) Partial() { b.model.partial = true }
+
+// DoNotExposeToEVMGuests hides this model and all of its properties (whether
+// added before or after this call) from EVM guests, while keeping the model
+// complete for host storage and Go access.
+func (b *ModelBuilder) DoNotExposeToEVMGuests() { b.model.doNotExposeToEVMGuests = true }
+
 // PropOption configures a property within a model.
 type PropOption interface {
 	markerIsPropOption()
@@ -396,6 +460,10 @@ const (
 	// PrimaryKey declares an ordinary stored property as this model's database
 	// key. It preserves explicit zero values; models may omit a key entirely.
 	PrimaryKey
+	// DoNotExposeToEVMGuests keeps a property complete for host storage and
+	// Go access while hiding it from EVM guest types, selectors, and default JSON.
+	// It is valid only per model on ModelBuilder.Prop, not on NewProp.
+	DoNotExposeToEVMGuests
 )
 
 // PropName gives a namespaced property its local field name on this model.
@@ -451,7 +519,7 @@ func (b *ModelBuilder) addProp(propCode PropCode, opts ...any) {
 	for _, opt := range opts {
 		switch opt := opt.(type) {
 		case PropFlag:
-			if opt & ^(PropDense|PropRequired|Compact|PresenceIsSignificant|KeepDictionaryZeroValues|PrimaryKey) != 0 {
+			if opt & ^(PropDense|PropRequired|Compact|PresenceIsSignificant|KeepDictionaryZeroValues|PrimaryKey|DoNotExposeToEVMGuests) != 0 {
 				panic(fmt.Errorf("%w: unexpected prop flags %d", ErrPropOption, opt))
 			}
 			pi.Flags |= opt

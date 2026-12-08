@@ -110,6 +110,9 @@ func (e *typeEnvironment) defineRecords(pkg *types.Package, records []*evm.Recor
 		var fieldType func(kvo.AnyType) types.Type
 		fieldType = func(k kvo.AnyType) types.Type {
 			if child := k.Model(); child != nil {
+				if !child.IsModelExposedToEVMGuests() {
+					return nil
+				}
 				if value := e.valueModels[child]; value != nil {
 					// The sub-object reads as a struct value, not as a row.
 					if _, err := e.importPackage(e.valueModelOwners[child]); err != nil {
@@ -191,6 +194,9 @@ func (e *typeEnvironment) defineRecords(pkg *types.Package, records []*evm.Recor
 		}
 		selectorTypes := make(map[kvo.PropCode]types.Type)
 		for _, prop := range r.Model.AllProps() {
+			if !r.Model.IsExposedToEVMGuests(prop.Code()) {
+				continue
+			}
 			if r.Mutable && e.valueModels[prop.TypeModel()] != nil {
 				// An editable row does not expose value properties yet.
 				continue

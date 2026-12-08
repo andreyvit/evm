@@ -28,7 +28,7 @@ func TestRecordCursorArrayZeroFill(t *testing.T) {
 			kvo.NewModel(schema, ct, func(b *kvo.ModelBuilder) { b.Prop(name) })
 			children := kvo.NewRecordListProp(schema, 2, "children", kvo.ListOf(ct))
 			root := kvo.NewModel(schema, rt, func(b *kvo.ModelBuilder) { b.Prop(children) })
-			projection := kvo.Project(typ, root, nil)
+			binding := kvo.Bind(typ, root)
 			t.Run("oversized", func(t *testing.T) {
 				defer func() {
 					if recover() == nil {
@@ -38,7 +38,7 @@ func TestRecordCursorArrayZeroFill(t *testing.T) {
 				raw := msgpack.Encode(nil, reflect.ValueOf(struct {
 					Children []*cursorArrayChild `msgpack:"children"`
 				}{make([]*cursorArrayChild, 4)}))
-				kvo.BindListAccess(root, 2).Records(projection.MessagePack(raw)).Cursor()
+				kvo.BindListAccess(root, 2).Records(binding.MessagePack(raw)).Cursor()
 			})
 			for _, count := range []int{-2, -1, 0, 1, 3} {
 				var items []*cursorArrayChild
@@ -54,7 +54,7 @@ func TestRecordCursorArrayZeroFill(t *testing.T) {
 				if count == -2 {
 					raw = []byte{0x80}
 				}
-				list := kvo.BindListAccess(root, 2).Records(projection.MessagePack(raw))
+				list := kvo.BindListAccess(root, 2).Records(binding.MessagePack(raw))
 				if list.Missing() {
 					t.Fatal("array cannot be nil")
 				}

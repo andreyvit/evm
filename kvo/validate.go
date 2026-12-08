@@ -20,6 +20,9 @@ func (b *Binding) Validate(raw []byte) {
 // TryValidate checks that Decode can materialize a row without allocating the Go
 // graph. Packed writers use this before publishing bytes supplied by a caller.
 func (b *Binding) TryValidate(raw []byte) (err error) {
+	if b.IsPartial() {
+		return b.partialError("validate packed row")
+	}
 	defer func() {
 		if x := recover(); x != nil {
 			err = recoveredError("KVO validate", x)
@@ -65,8 +68,13 @@ func (p *nativePlan) validate(x values.Value, depth int) {
 		if b := x.AsBytes(); len(b) != 0 && !json.Valid(b) {
 			panic(row2.ErrValue)
 		}
-	case nativeString, nativeBytes:
+	case nativeString:
 		x.AsBytes()
+	case nativeBytes:
+		b := x.AsBytes()
+		if p.typ.Kind() == reflect.Array && len(b) != 0 && len(b) != p.typ.Len() {
+			panic(row2.ErrValue)
+		}
 	case nativeObject, nativeList, nativeDictionary, nativeNumbers:
 		view := p.openContainer(x)
 		if p.typ.Kind() == reflect.Array && view.Len() != p.typ.Len() {

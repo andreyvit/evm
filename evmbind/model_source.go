@@ -41,7 +41,7 @@ func prepareModels(files []*ast.File, selected []string, typesOnly bool, opt Opt
 	}
 	nativePath := opt.NativePackage
 	for _, row := range opt.Models.Records {
-		if row.Mutable {
+		if row.Mutable || !row.Model.IsModelExposedToEVMGuests() {
 			continue
 		}
 		entity, ok := row.Model.Type().(*kvo.EntityType)

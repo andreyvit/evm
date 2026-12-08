@@ -21,6 +21,9 @@ func (p *Program) linkNativeModels(packages []Package) error {
 	p.nativeRecordModels = make(map[*values.Type]*kvo.Model)
 	for _, pkg := range packages {
 		for _, r := range pkg.Records {
+			if !r.Model.IsModelExposedToEVMGuests() {
+				continue
+			}
 			p.borrowRecords[r.Pointer] = *r
 			p.borrowRecords[r.Value] = *r
 			if r.Mutable || p.typeIDs[r.Pointer] == 0 && p.typeIDs[r.Value] == 0 {

@@ -275,7 +275,11 @@ func (c *VM) recordJSON(typ *RecordType) error {
 			row = row.Child(step)
 		}
 	}
-	data, err := row.TryToJSON(typ.Model, kvo.JSONOptions{Context: c.Context, Charge: c.ChargeAllocation})
+	data, err := row.TryToJSON(typ.Model, kvo.JSONOptions{
+		Context:                     c.Context,
+		Charge:                      c.ChargeAllocation,
+		IncludeUnexposedToEVMGuests: false,
+	})
 	if err != nil {
 		return err
 	}

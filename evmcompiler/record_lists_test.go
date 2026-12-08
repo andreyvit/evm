@@ -24,7 +24,7 @@ func TestBorrowedRecordList(t *testing.T) {
 	e := kvo.NewEntityType(s, "customer")
 	kvo.NewProp(s, 1, "tags", kvo.ListOf(kvo.TMachineString), nil)
 	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) { b.Prop(s.MustPropByCode(1)) })
-	projection := kvo.Project(reflect.TypeFor[borrowedListRow](), m, kvo.FieldMap{reflect.TypeFor[borrowedListRow](): {1: "Tags"}})
+	binding := kvo.BindFields(reflect.TypeFor[borrowedListRow](), m, kvo.FieldMap{reflect.TypeFor[borrowedListRow](): {1: "Tags"}})
 	pkg := evm.Package{Path: "db", Records: []*evm.RecordType{evm.NewRecordType("Customer", m, false)}}
 	var invalidate func()
 	pkg.Functions = []evm.ExternalFunction{{Name: "End", Signature: evm.Signature{}, Call: func(c *evm.VM) error { invalidate(); return nil }}}
@@ -78,7 +78,7 @@ func Retain(c *db.Customer) bool {t:=c.tags;db.End();return t[1]=="two"}
 	vm := evmtest.New(prog)
 	ctx := context.Background()
 	raw := msgpack.Encode(nil, reflect.ValueOf(&borrowedListRow{[]string{"one", "two", "three"}}))
-	r := projection.MessagePack(raw)
+	r := binding.MessagePack(raw)
 	compact := kvo.Encoded(r.Snapshot()).WithModel(m)
 	for _, r := range []kvo.Record{r, r.Fastest(), compact, compact.Fastest()} {
 		var out [1]values.Value
@@ -142,7 +142,7 @@ func Retain(c *db.Customer) bool {t:=c.tags;db.End();return t[1]=="two"}
 		t.Fatalf("retained list: %v %v", out, err)
 	}
 	for _, tags := range [][]string{nil, {}} {
-		x := projection.MessagePack(msgpack.Encode(nil, reflect.ValueOf(&borrowedListRow{tags})))
+		x := binding.MessagePack(msgpack.Encode(nil, reflect.ValueOf(&borrowedListRow{tags})))
 		args := []values.Value{x.Value(), values.Int(5)}
 		if err := vm.Run(ctx, "Count", args, out[:]); err != nil || out[0].AsInt() != 0 {
 			t.Fatalf("empty: %v %v", out, err)

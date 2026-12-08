@@ -28,9 +28,9 @@ func TestRecordObjectListsPreserveNils(t *testing.T) {
 	rootType := kvo.NewEntityType(schema, "Root", reflect.TypeFor[nullableListRoot]())
 	name := kvo.NewStringProp[string](schema, 1, "name", kvo.TMachineString)
 	children := kvo.NewRecordListProp(schema, 2, "children", kvo.ListOf(childType))
-	child := kvo.NewModel(schema, childType, func(b *kvo.ModelBuilder) { b.Prop(name) })
-	root := kvo.NewModel(schema, rootType, func(b *kvo.ModelBuilder) { b.Prop(children) })
-	projection := kvo.Project(reflect.TypeFor[nullableListRoot](), root, nil)
+	child := kvo.NewModel(schema, childType, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(name) })
+	root := kvo.NewModel(schema, rootType, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(children) })
+	binding := kvo.Bind(reflect.TypeFor[nullableListRoot](), root)
 	for _, native := range []bool{false, true} {
 		label := "MessagePack"
 		if native {
@@ -98,10 +98,10 @@ func TestRecordObjectListsPreserveNils(t *testing.T) {
 			}
 			vm := evmtest.New(program)
 			var raw []byte
-			row := projection.Record(reflect.ValueOf(source))
+			row := binding.Record(reflect.ValueOf(source))
 			if !native {
 				raw = msgpack.Encode(nil, reflect.ValueOf(source))
-				row = projection.MessagePack(raw)
+				row = binding.MessagePack(raw)
 			}
 			var saved [1]values.Value
 			if err := vm.Run(context.Background(), "Run", []values.Value{row.Value()}, saved[:]); err != nil {
@@ -126,9 +126,9 @@ func TestRecordObjectListsPreserveNils(t *testing.T) {
 			}
 			for _, data := range [][]*nullableListChild{nil, {}} {
 				value := &nullableListRoot{Children: data}
-				row := projection.Record(reflect.ValueOf(value))
+				row := binding.Record(reflect.ValueOf(value))
 				if !native {
-					row = projection.MessagePack(msgpack.Encode(nil, reflect.ValueOf(value)))
+					row = binding.MessagePack(msgpack.Encode(nil, reflect.ValueOf(value)))
 				}
 				var out [1]values.Value
 				if err := vm.Run(context.Background(), "Nil", []values.Value{row.Value()}, out[:]); err != nil || out[0].AsBool() != (data == nil) {

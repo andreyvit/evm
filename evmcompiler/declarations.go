@@ -134,6 +134,9 @@ func (options DeclarationOptions) PackageSource(path string, packages ...evm.Pac
 					}
 				}
 				for _, p := range r.Model.AllProps() {
+					if !r.Model.IsExposedToEVMGuests(p.Code()) {
+						continue
+					}
 					if field, _, _ := types.LookupFieldOrMethod(t, true, env.guest, p.Name()); field == nil {
 						fmt.Fprintf(&body, "// Unavailable property %s (%s).\n", strconv.Quote(p.Name()), strconv.Quote(p.AnyType().Name()))
 					}

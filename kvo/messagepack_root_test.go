@@ -37,8 +37,14 @@ func TestMessagePackCustomRootNil(t *testing.T) {
 	s := NewSchema()
 	amount := NewSignedProp[int64](s, 1, "amount", TInt64)
 	m := NewModel(s, NewEntityType(s, "nullable-root", reflect.TypeFor[nullableRoot]()), func(b *ModelBuilder) { b.Prop(amount) })
-	p, b := Project(reflect.TypeFor[nullableRoot](), m, nil), Bind(reflect.TypeFor[nullableRoot](), m)
-	for name, open := range map[string]func([]byte) Record{"projection": p.MessagePack, "binding": b.MessagePack} {
+	ps := NewSchema()
+	pAmount := NewSignedProp[int64](ps, 1, "amount", TInt64)
+	pm := NewModel(ps, NewEntityType(ps, "nullable-root-partial", reflect.TypeFor[nullableRoot]()), func(b *ModelBuilder) {
+		b.Partial()
+		b.Prop(pAmount)
+	})
+	p, b := Bind(reflect.TypeFor[nullableRoot](), pm), Bind(reflect.TypeFor[nullableRoot](), m)
+	for name, open := range map[string]func([]byte) Record{"partial": p.MessagePack, "complete": b.MessagePack} {
 		t.Run(name, func(t *testing.T) {
 			if !open(nil).Missing() {
 				t.Fatal("missing bytes must remain missing")

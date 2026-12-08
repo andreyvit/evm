@@ -75,9 +75,12 @@ func valueModels(packages []Package) (map[*values.Type]*ValueModel, error) {
 			if shape == nil || shape.CellStruct == nil || len(shape.Fields) != 2 {
 				return nil, fmt.Errorf("%s: value model %s needs a two-field struct with cell storage declared by the same package", pkg.Path, vm.Type.Name())
 			}
+			if !vm.Model.IsModelExposedToEVMGuests() {
+				return nil, fmt.Errorf("%s: value model %s is not exposed to EVM guests", pkg.Path, vm.Model.Name())
+			}
 			for k, code := range vm.Props {
 				prop := vm.Model.PropByCode(code)
-				if code >= VMFieldBase || prop == nil || RecordWordType(prop) == nil || !recordShapeMatches(prop.AnyType(), shape.Fields[k].Shape) {
+				if code >= VMFieldBase || prop == nil || !vm.Model.IsExposedToEVMGuests(code) || RecordWordType(prop) == nil || !recordShapeMatches(prop.AnyType(), shape.Fields[k].Shape) {
 					return nil, fmt.Errorf("%s: field %d of value model %s does not match a one-word property of %s", pkg.Path, k, vm.Type.Name(), vm.Model.Name())
 				}
 			}
@@ -181,6 +184,9 @@ func ModelPackage(path string, schemas ...*kvo.Schema) (Package, error) {
 		models = append(models, schema.Models()...)
 	}
 	for _, model := range models {
+		if !model.IsModelExposedToEVMGuests() {
+			continue
+		}
 		var b strings.Builder
 		upper := true
 		for _, r := range model.Name() {

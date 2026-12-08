@@ -33,6 +33,9 @@ func (p *Program) mutableFieldShape(s *values.Shape, t reflect.Type, k kvo.AnyTy
 }
 func mutableFieldLayout(s *values.Shape, t reflect.Type, k kvo.AnyType) (*values.NativeLayout, error) {
 	if model := k.Model(); model != nil {
+		if !model.IsModelExposedToEVMGuests() {
+			return nil, fmt.Errorf("native row collection model %s is not exposed to EVM guests", model.Name())
+		}
 		entity, ok := model.Type().(*kvo.EntityType)
 		if !ok || t.Kind() != reflect.Pointer || !slices.Contains(entity.NativeTypes(), t.Elem()) {
 			return nil, fmt.Errorf("native row collection requires modeled pointer elements, got %s", t)

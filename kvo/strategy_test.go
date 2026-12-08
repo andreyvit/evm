@@ -35,7 +35,7 @@ type directRow struct {
 	Hidden countedString `msgpack:"h"`
 }
 
-func directProjection() *kvo.Projection {
+func directBinding() *kvo.Binding {
 	s := kvo.NewSchema()
 	e := kvo.NewEntityType(s, "row")
 	c := kvo.NewEntityType(s, "child")
@@ -43,13 +43,14 @@ func directProjection() *kvo.Projection {
 	kvo.NewProp(s, 2, "child", c, nil)
 	kvo.NewProp(s, 3, "number", kvo.TInt64, nil)
 	kvo.NewProp(s, 4, "id", kvo.TUint64, nil)
-	kvo.NewModel(s, c, func(b *kvo.ModelBuilder) { b.Prop(s.MustPropByCode(3)) })
+	kvo.NewModel(s, c, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(s.MustPropByCode(3)) })
 	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) {
+		b.Partial()
 		b.Prop(s.MustPropByCode(1))
 		b.Prop(s.MustPropByCode(2))
 		b.Prop(s.MustPropByCode(4))
 	})
-	return kvo.Project(reflect.TypeFor[directRow](), m, kvo.FieldMap{reflect.TypeFor[directRow](): {1: "Name", 2: "Child", 4: "ID"}, reflect.TypeFor[directChild](): {3: "Number"}})
+	return kvo.BindFields(reflect.TypeFor[directRow](), m, kvo.FieldMap{reflect.TypeFor[directRow](): {1: "Name", 2: "Child", 4: "ID"}, reflect.TypeFor[directChild](): {3: "Number"}})
 }
 func TestMessagePackDirectAndFastest(t *testing.T) {
 	original := directRow{9, "before", &directChild{-129, "private-child"}, "private-root"}
@@ -57,7 +58,7 @@ func TestMessagePackDirectAndFastest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := directProjection()
+	p := directBinding()
 	hiddenDecodes = 0
 	r := p.MessagePack(raw)
 	if r.GetValue(4).AsUint() != 0 || string(r.GetValue(1).AsBytes()) != "before" || r.Child(row2.Step{Key: 2}).GetValue(3).AsInt() != -129 || hiddenDecodes != 0 {
@@ -153,9 +154,9 @@ func TestMessagePackOptionalChild(t *testing.T) {
 	c := kvo.NewEntityType(s, "child")
 	kvo.NewProp(s, 2, "child", c, nil)
 	kvo.NewProp(s, 3, "number", kvo.TInt64, nil)
-	kvo.NewModel(s, c, func(b *kvo.ModelBuilder) { b.Prop(s.MustPropByCode(3)) })
-	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) { b.Prop(s.MustPropByCode(2), kvo.PresenceIsSignificant) })
-	p := kvo.Project(reflect.TypeFor[optionRow](), m, kvo.FieldMap{reflect.TypeFor[optionRow](): {2: "Child"}, reflect.TypeFor[directChild](): {3: "Number"}})
+	kvo.NewModel(s, c, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(s.MustPropByCode(3)) })
+	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(s.MustPropByCode(2), kvo.PresenceIsSignificant) })
+	p := kvo.BindFields(reflect.TypeFor[optionRow](), m, kvo.FieldMap{reflect.TypeFor[optionRow](): {2: "Child"}, reflect.TypeFor[directChild](): {3: "Number"}})
 	src := optionRow{kvo.Optional[directChild]{Value: directChild{5, "private"}, Present: true}}
 	raw, err := msgpack.TryEncode(nil, reflect.ValueOf(src))
 	if err != nil {
@@ -228,13 +229,14 @@ func TestMessagePackDirectMatchesNative(t *testing.T) {
 		fields[key] = prop.field
 	}
 	kvo.NewProp(s, 20, "number", kvo.TInt64, nil)
-	kvo.NewModel(s, c, func(b *kvo.ModelBuilder) { b.Prop(s.MustPropByCode(20)) })
+	kvo.NewModel(s, c, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(s.MustPropByCode(20)) })
 	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) {
+		b.Partial()
 		for i := range props {
 			b.Prop(s.MustPropByCode(uint64(i + 1)))
 		}
 	})
-	p := kvo.Project(reflect.TypeFor[row](), m, kvo.FieldMap{reflect.TypeFor[row](): fields, reflect.TypeFor[directChild](): {20: "Number"}})
+	p := kvo.BindFields(reflect.TypeFor[row](), m, kvo.FieldMap{reflect.TypeFor[row](): fields, reflect.TypeFor[directChild](): {20: "Number"}})
 	for _, src := range []row{{}, {JSON: false, Array: [2]int64{-3, 7}, Bytes: []byte{0, 255}, ByteArray: [2]byte{128, 0}, Float: math.Copysign(0, -1), Narrow: 1.25, Time: time.UnixMicro(987654).UTC(), Count: math.MaxUint64, Pointer: &directChild{Number: 31}}} {
 		raw, err := msgpack.TryEncode(nil, reflect.ValueOf(&src))
 		if err != nil {
@@ -306,10 +308,10 @@ func TestMessagePackCustomCodecFallback(t *testing.T) {
 	c := kvo.NewEntityType(s, "custom")
 	kvo.NewProp(s, 1, "child", c, nil)
 	kvo.NewProp(s, 2, "n", kvo.TInt64, nil)
-	cm := kvo.NewModel(s, c, func(b *kvo.ModelBuilder) { b.Prop(s.MustPropByCode(2)) })
-	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) { b.Prop(s.MustPropByCode(1)) })
+	cm := kvo.NewModel(s, c, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(s.MustPropByCode(2)) })
+	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(s.MustPropByCode(1)) })
 	fields := kvo.FieldMap{reflect.TypeFor[root](): {1: "Child"}, reflect.TypeFor[customMessagePackChild](): {2: "N"}}
-	p := kvo.Project(reflect.TypeFor[root](), m, fields)
+	p := kvo.BindFields(reflect.TypeFor[root](), m, fields)
 	src := root{&customMessagePackChild{4, 51}, "untouched"}
 	raw, err := msgpack.TryEncode(nil, reflect.ValueOf(&src))
 	if err != nil {
@@ -337,7 +339,7 @@ func TestMessagePackCustomCodecFallback(t *testing.T) {
 	if got.Child.N != 9 || got.Child.Hidden != 51 || got.Hidden != src.Hidden {
 		t.Fatal(got)
 	}
-	cp := kvo.Project(reflect.TypeFor[customMessagePackChild](), cm, fields)
+	cp := kvo.BindFields(reflect.TypeFor[customMessagePackChild](), cm, fields)
 	if cp.DirectMessagePack() {
 		t.Fatal("custom root must retain decoder")
 	}

@@ -90,7 +90,7 @@ func nativePanic(t reflect.Type, reason string) {
 	panic(fmt.Errorf("%w: %v: %s", ErrNativeMapping, t, reason))
 }
 
-func nativeCompile(t reflect.Type, schema AnyType, cache map[nativePlanKey]*nativePlan, fields FieldMap) *nativePlan {
+func nativeCompile(t reflect.Type, schema AnyType, cache map[nativePlanKey]*nativePlan, fields FieldMap, strict bool) *nativePlan {
 	key := nativePlanKey{t, schema}
 	if p := cache[key]; p != nil {
 		return p
@@ -107,14 +107,14 @@ func nativeCompile(t reflect.Type, schema AnyType, cache map[nativePlanKey]*nati
 	}
 	cache[key] = p // recursive object declarations may refer back to this plan
 	if isOptional(t) {
-		p.kind, p.elem = nativeOption, nativeCompile(t.Field(0).Type, schema, cache, fields)
+		p.kind, p.elem = nativeOption, nativeCompile(t.Field(0).Type, schema, cache, fields, strict)
 		if p.elem.kind == nativeOption {
 			nativePanic(t, "nested Optional is not supported")
 		}
 		return p
 	}
 	if t.Kind() == reflect.Pointer {
-		p.kind, p.elem = nativePointer, nativeCompile(t.Elem(), schema, cache, fields)
+		p.kind, p.elem = nativePointer, nativeCompile(t.Elem(), schema, cache, fields, strict)
 		// Pointer methods belong to the element's decoder too. Reuse its
 		// compiled decision, including direct timestamps and scalar adapters.
 		p.msgFallback = p.elem.msgFallback
@@ -128,14 +128,20 @@ func nativeCompile(t reflect.Type, schema AnyType, cache map[nativePlanKey]*nati
 		if t.Kind() != reflect.Struct {
 			nativePanic(t, "object needs a registered struct")
 		}
+		model := schema.Model()
+		if strict && model.IsPartial() {
+			nativePanic(t, "complete model cannot reference partial child model "+model.Name()+" (mark parent model Partial)")
+		}
 		p.kind = nativeObject
-		p.model = schema.Model()
-		atomic.StoreUint32(&p.model.nativeCompiled, 1)
+		p.model = model
 		p.native = p.model.bindNativeFields(t)
 		p.layout = layoutFor(p.model)
-		bound := fields.resolve(t, schema.Model())
-		if len(bound) != len(schema.Model().AllProps()) {
+		bound := fields.resolve(t, model)
+		if len(bound) != len(model.AllProps()) {
 			nativePanic(t, "persistent binding must cover every model property")
+		}
+		if strict {
+			checkCompleteStruct(t, model, bound)
 		}
 		for _, f := range bound {
 			path := f.FieldPath()
@@ -154,8 +160,8 @@ func nativeCompile(t reflect.Type, schema AnyType, cache map[nativePlanKey]*nati
 				}
 			}
 			names = append(names, sf.Name)
-			child := nativeCompile(sf.Type, f.Prop.AnyType(), cache, fields)
-			pointerPresence := fields != nil && child.kind == nativePointer && f.PresenceIsSignificant
+			child := nativeCompile(sf.Type, f.Prop.AnyType(), cache, fields, strict)
+			pointerPresence := !strict && child.kind == nativePointer && f.PresenceIsSignificant
 			if !pointerPresence && f.PresenceIsSignificant != (child.kind == nativeOption) {
 				nativePanic(t, "PresenceIsSignificant property requires Optional[T], and Optional requires that flag")
 			}
@@ -179,6 +185,7 @@ func nativeCompile(t reflect.Type, schema AnyType, cache map[nativePlanKey]*nati
 			return 0
 		})
 		p.indexFields()
+		atomic.StoreUint32(&p.model.nativeCompiled, 1)
 	case *MapType:
 		if t.Kind() != reflect.Map {
 			nativePanic(t, "dictionary needs a Go map")
@@ -197,9 +204,9 @@ func nativeCompile(t reflect.Type, schema AnyType, cache map[nativePlanKey]*nati
 		default:
 			nativePanic(t, "unsupported dictionary key type")
 		}
-		p.mapKey = nativeCompile(t.Key(), schema.MapKeyType(), cache, fields)
+		p.mapKey = nativeCompile(t.Key(), schema.MapKeyType(), cache, fields, strict)
 		p.msgFallback = p.msgFallback || p.mapKey.msgFallback
-		p.elem = nativeCompile(t.Elem(), schema.ItemType(), cache, fields)
+		p.elem = nativeCompile(t.Elem(), schema.ItemType(), cache, fields, strict)
 
 		if p.elem.kind == nativeOption {
 			nativePanic(t, "Optional belongs on a presence-significant property")
@@ -208,7 +215,7 @@ func nativeCompile(t reflect.Type, schema AnyType, cache map[nativePlanKey]*nati
 		if t.Kind() != reflect.Slice && t.Kind() != reflect.Array {
 			nativePanic(t, "List needs a slice or array")
 		}
-		p.kind, p.elem = nativeList, nativeCompile(t.Elem(), schema.ItemType(), cache, fields)
+		p.kind, p.elem = nativeList, nativeCompile(t.Elem(), schema.ItemType(), cache, fields, strict)
 		if p.elem.kind == nativeOption {
 			nativePanic(t, "List positions always exist; Optional belongs on a property")
 		}
@@ -222,7 +229,7 @@ func nativeCompile(t reflect.Type, schema AnyType, cache map[nativePlanKey]*nati
 			}
 		} else if schema.NativeType().Kind() == reflect.String && t.Kind() == reflect.String {
 			p.kind = nativeString
-		} else if schema.NativeType().Kind() == reflect.Slice && t.Kind() == reflect.Slice && t.Elem() == reflect.TypeFor[byte]() {
+		} else if schema.NativeType().Kind() == reflect.Slice && (t.Kind() == reflect.Slice || t.Kind() == reflect.Array) && t.Elem() == reflect.TypeFor[byte]() {
 			p.kind = nativeBytes
 		} else {
 			nativePanic(t, "incompatible text/binary type")
@@ -272,3 +279,102 @@ func nativeWithDictionaryZeros(p *nativePlan) *nativePlan {
 }
 func nativeSignedKind(k reflect.Kind) bool   { return k >= reflect.Int && k <= reflect.Int64 }
 func nativeUnsignedKind(k reflect.Kind) bool { return k >= reflect.Uint && k <= reflect.Uintptr }
+
+func isIgnoredTag(tag string) bool {
+	name, _, _ := strings.Cut(tag, ",")
+	return name == "-"
+}
+
+func kvoFieldTag(f reflect.StructField) (string, bool) {
+	if tag, ok := f.Tag.Lookup("kvo"); ok {
+		return tag, true
+	}
+	return f.Tag.Lookup("edb")
+}
+
+func isLeafStructType(t reflect.Type) bool {
+	if t == reflect.TypeFor[time.Time]() {
+		return true
+	}
+	for _, typ := range []reflect.Type{t, reflect.PointerTo(t)} {
+		for _, name := range []string{
+			"EncodeMsgpack", "DecodeMsgpack",
+			"MarshalMsgpack", "UnmarshalMsgpack",
+			"MarshalBinary", "UnmarshalBinary",
+			"MarshalText", "UnmarshalText",
+		} {
+			if _, ok := typ.MethodByName(name); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// checkCompleteStruct verifies that every exported persisted Go struct field is
+// covered by a bound model property. Fields with msgpack:"-" are always skipped;
+// fields with kvo:"-" (or edb:"-") are skipped only when they do not also carry
+// a persisted msgpack tag. Called only for non-partial models.
+func checkCompleteStruct(t reflect.Type, model *Model, bound []NativeField) {
+	paths := make([][]int, len(bound))
+	for i, f := range bound {
+		paths[i] = f.FieldPath()
+	}
+	covered := func(path []int) bool {
+		for _, p := range paths {
+			if slices.Equal(p, path) {
+				return true
+			}
+		}
+		return false
+	}
+
+	var missing []string
+	seenPtr := map[reflect.Type]bool{t: true}
+	var visit func(owner reflect.Type, prefix []int, namePrefix string)
+	visit = func(owner reflect.Type, prefix []int, namePrefix string) {
+		for i := 0; i < owner.NumField(); i++ {
+			f := owner.Field(i)
+			tag, hasKVOTag := kvoFieldTag(f)
+			mpTag := f.Tag.Get("msgpack")
+			if isIgnoredTag(mpTag) {
+				continue
+			}
+			if hasKVOTag && isIgnoredTag(tag) && mpTag == "" {
+				continue
+			}
+
+			path := append(slices.Clone(prefix), i)
+			if covered(path) {
+				continue
+			}
+
+			fullName := f.Name
+			if namePrefix != "" {
+				fullName = namePrefix + "." + f.Name
+			}
+
+			if f.Type.Kind() == reflect.Struct {
+				if (hasKVOTag && tag == ",inline") || (f.Anonymous && !isLeafStructType(f.Type)) {
+					visit(f.Type, path, fullName)
+					continue
+				}
+			}
+			if !f.IsExported() {
+				if f.Anonymous && f.Type.Kind() == reflect.Pointer && f.Type.Elem().Kind() == reflect.Struct && !isLeafStructType(f.Type.Elem()) {
+					if !seenPtr[f.Type.Elem()] {
+						seenPtr[f.Type.Elem()] = true
+						visit(f.Type.Elem(), path, fullName)
+					}
+				}
+				continue
+			}
+			missing = append(missing, fullName)
+		}
+	}
+
+	visit(t, nil, "")
+	if len(missing) > 0 {
+		nativePanic(t, fmt.Sprintf("persisted fields not in model %s: [%s] (add properties, tag kvo:\"-\" / msgpack:\"-\", or mark model Partial)", model.Name(), strings.Join(missing, ", ")))
+	}
+}

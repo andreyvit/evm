@@ -218,13 +218,13 @@ func spanRecord(s *representationSet, kind representationKind, data []byte) Reco
 func Encoded(v row2.View) Record { return wireRecord(&unmodeledRepresentations, v) }
 
 // Encoded opens a record backed by a row2 view.
-func (b *Binding) Encoded(v row2.View) Record { return wireRecord(b.representations, v) }
+func (b *Binding) Encoded(v row2.View) Record {
+	b.requireComplete("open packed row")
+	return wireRecord(b.representations, v)
+}
 
 // MessagePack opens the MessagePack bytes using the binding's field mapping.
 func (b *Binding) MessagePack(raw []byte) Record { return planMessagePack(b.root, raw) }
-
-// MessagePack opens the MessagePack bytes using the projection's field mapping.
-func (p *Projection) MessagePack(raw []byte) Record { return planMessagePack(p.root, raw) }
 func planMessagePack(p *nativePlan, raw []byte) Record {
 	if p.msgFallback || p.hasMessagePackInlineAlias(msgpack.Trusted(raw)) {
 		return messagePackRecord(p, raw).compact()
@@ -234,9 +234,6 @@ func planMessagePack(p *nativePlan, raw []byte) Record {
 
 // Record views the supplied pointer to the bound Go struct.
 func (b *Binding) Record(ptr reflect.Value) Record { return planRecord(b.root, ptr) }
-
-// Record views the supplied pointer to the bound Go struct.
-func (p *Projection) Record(ptr reflect.Value) Record { return planRecord(p.root, ptr) }
 func planRecord(p *nativePlan, ptr reflect.Value) Record {
 	if ptr.Kind() != reflect.Pointer || ptr.Type().Elem() != p.typ {
 		panic(row2.ErrType)
@@ -314,20 +311,6 @@ func (b *Binding) DecodeProperty(dst reflect.Value, r Record, key uint64) {
 func (b *Binding) TryDecodeProperty(dst reflect.Value, r Record, key uint64) error {
 	return b.root.decodeProperty(dst, r, key)
 }
-
-// DecodeProperty panics on error. Use TryDecodeProperty to handle errors explicitly.
-func (p *Projection) DecodeProperty(dst reflect.Value, r Record, key uint64) {
-	err := p.TryDecodeProperty(dst, r, key)
-	if err != nil {
-		panic(err)
-	}
-}
-
-// TryDecodeProperty decodes just the property identified by key into its native
-// destination.
-func (p *Projection) TryDecodeProperty(dst reflect.Value, r Record, key uint64) error {
-	return p.root.decodeProperty(dst, r, key)
-}
 func (p *nativePlan) decodeProperty(dst reflect.Value, r Record, key uint64) (err error) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -345,9 +328,6 @@ func (p *nativePlan) decodeProperty(dst reflect.Value, r Record, key uint64) (er
 // NativeFieldIndex resolves a direct Go field at table setup. It returns -1
 // for a property inside an inlined struct, which cannot be the table key field.
 func (b *Binding) NativeFieldIndex(key uint64) int { return b.root.field(key).index }
-
-// NativeFieldIndex resolves a property code to its bound Go struct field index.
-func (p *Projection) NativeFieldIndex(key uint64) int { return p.root.field(key).index }
 
 // NativeModel returns the model from the record's native binding, or nil if it has none.
 func (r Record) NativeModel() *Model {

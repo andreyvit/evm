@@ -636,7 +636,7 @@ Generated output also provides typed struct field access:
 
 - `schema.NativeFields(goType)` returns the shared `nativebind.Struct`, and
   `schema.NativeType(goType)` returns its nominal `values.Type`.
-- `kvo.Binding.WithNativeSchema` and `Projection.WithNativeSchema` reuse both,
+- `kvo.Binding.WithNativeSchema` reuses both (for complete and partial models),
   so KVO property access and host methods operate on the exact same Go object.
 - KVO's record codec generator shares the same field generator for types that
   need persistence bindings without script exposure.

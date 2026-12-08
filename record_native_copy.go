@@ -13,7 +13,7 @@ import (
 // ordinary shallow struct copies. No conversion changes the original record.
 func RegisterNativeCopies(pkg *Package) {
 	for _, row := range pkg.Records {
-		if row.Mutable || row.NativeAllocation == nil {
+		if row.Mutable || row.NativeAllocation == nil || !row.Model.IsModelExposedToEVMGuests() {
 			continue
 		}
 		typ := row.NativeAllocation

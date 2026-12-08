@@ -17,8 +17,8 @@ func TestProjectionAliasesNativeFields(t *testing.T) {
 	s := kvo.NewSchema()
 	e := kvo.NewEntityType(s, "state")
 	kvo.NewProp(s, 9, "n", kvo.TInt64, nil)
-	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) { b.Prop(s.MustPropByCode(9), kvo.PresenceIsSignificant) })
-	p := kvo.Project(reflect.TypeFor[state](), m, kvo.FieldMap{reflect.TypeFor[state](): {9: "Number"}})
+	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(s.MustPropByCode(9), kvo.PresenceIsSignificant) })
+	p := kvo.BindFields(reflect.TypeFor[state](), m, kvo.FieldMap{reflect.TypeFor[state](): {9: "Number"}})
 	var obj state
 	r := p.Record(reflect.ValueOf(&obj))
 	if r.Has(9) {

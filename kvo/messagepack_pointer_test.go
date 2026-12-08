@@ -41,7 +41,7 @@ func TestMessagePackPointerScalarPlans(t *testing.T) {
 	direct := NewSignedProp[int64](schema, 2, "direct", TInt64)
 	fallback := NewSignedProp[int64](schema, 3, "fallback", TInt64)
 	model := NewModel(schema, NewEntityType(schema, "pointer-scalars", reflect.TypeFor[pointerScalarRow]()), func(b *ModelBuilder) { b.Prop(when); b.Prop(direct); b.Prop(fallback) })
-	projection := Project(reflect.TypeFor[pointerScalarRow](), model, nil)
+	binding := Bind(reflect.TypeFor[pointerScalarRow](), model)
 	at := time.Date(2026, 6, 15, 12, 0, 0, 123456789, time.UTC)
 	d, f := pointerDirectScalar(7), pointerFallbackScalar(11)
 	for _, row := range []*pointerScalarRow{{}, {Time: &at, Direct: &d, Fallback: &f}} {
@@ -50,7 +50,7 @@ func TestMessagePackPointerScalarPlans(t *testing.T) {
 		if err := wire.TryDecode(raw, reflect.ValueOf(&decoded).Elem()); err != nil {
 			t.Fatal(err)
 		}
-		r := projection.MessagePack(raw)
+		r := binding.MessagePack(raw)
 		read := func() {
 			got := r.Get(when)
 			if decoded.Time == nil {

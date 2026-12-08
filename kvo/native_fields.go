@@ -13,7 +13,7 @@ import (
 	"github.com/andreyvit/evm/values"
 )
 
-// NativeSchema is implemented by evmbind.Schema. It connects a KVO projection
+// NativeSchema is implemented by evmbind.Schema. It connects a KVO binding
 // to the same field operations and nominal type used by EVM host bindings.
 type NativeSchema interface {
 	NativeFields(reflect.Type) *nativebind.Struct
@@ -67,14 +67,10 @@ func bindSchema(root *nativePlan, s NativeSchema) *nativePlan {
 // WithNativeSchema returns a copy that uses the supplied native field bindings.
 func (b Binding) WithNativeSchema(s NativeSchema) *Binding {
 	b.root = bindSchema(b.root, s)
-	b.initRepresentations()
+	if !b.partial {
+		b.initRepresentations()
+	}
 	return &b
-}
-
-// WithNativeSchema returns a copy that uses the supplied native field bindings.
-func (p Projection) WithNativeSchema(s NativeSchema) *Projection {
-	p.root = bindSchema(p.root, s)
-	return &p
 }
 
 // NativeType is the attached values type, or nil without a native binding.

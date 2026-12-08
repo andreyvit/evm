@@ -18,12 +18,12 @@ from a database, see [Using edb](#using-edb) at the end.
   `TryValidate`, and `TryGenerate`. Codec packages follow the same convention
   (`row2.Open` vs. `row2.TryOpen`).
 - **Setup:** Build schemas, properties, models, and bindings at package scope
-  or during startup. `kvo.Bind(goType, model)` and
-  `kvo.Project(goType, model, nil)` return a cached plan (bindings and
-  projections of the same pair are distinct plans). Plans with a custom field
-  map, `WithGenerated`, or `WithNativeSchema` are built fresh each time, so
-  create them once and reuse them. Representation IDs and their metadata are
-  never reclaimed—building a binding per row or per request leaks memory.
+  or during startup. `kvo.Bind(goType, model)` returns a cached plan for both
+  complete and partial (`b.Partial()`) models. Plans with a custom field map
+  (`kvo.BindFields`), `WithGenerated`, or `WithNativeSchema` are built fresh
+  each time, so create them once and reuse them. Representation IDs and their
+  metadata are never reclaimed—building a binding per row or per request leaks
+  memory.
 
 ## Typed properties
 
@@ -341,7 +341,10 @@ _ = a.Fastest()
 _ = z.Fastest()
 ```
 
-- **With a projection:** `kvo.Project(...).MessagePack(bytes)`.
+- **With a partial model or custom field map:** `kvo.Bind(goType, partialModel).MessagePack(bytes)`
+  or `kvo.BindFields(goType, model, fields).MessagePack(bytes)`. Partial models
+  (`b.Partial()`) skip struct completeness checks and reject packed storage
+  methods (`Encode`, `Decode`, `Validate`, `Encoded`, `Generate`).
 - **With a model and no Go struct:** `kvo.Encoded(view).WithModel(model).Fastest()`
   owns the bytes, normalizes scalar words, and eagerly indexes child records
   (`WithModel` attaches the model, not a Go binding).
@@ -385,8 +388,8 @@ account := hot.Native().(*Account) // the decoded struct itself
 vmArg, err := hostSchema.NativePointer(account)
 ```
 
-`Projection.WithNativeSchema` works the same way for selected fields and custom
-property maps, and `hot.NativeType()` returns the schema's `values.Type`.
+`WithNativeSchema` works the same way for partial bindings and custom field
+maps, and `hot.NativeType()` returns the schema's `values.Type`.
 Script field access, host methods, and KVO then all operate on the exact same
 Go struct. Methods are called through `evmbind` wrappers (KVO has no method
 dispatch of its own), while Go code calls methods directly on the pointer
@@ -490,7 +493,7 @@ names—are read using the decoder's semantics:
 - Recognized custom encodings are never reinterpreted as plain maps.
 - Handlers registered via `msgpack.Register` cannot be discovered by
   reflection. If a handler changes the wire layout, put codec methods on a
-  named Go type or wrap a decoded struct with `Projection.Record`.
+  named Go type or wrap a decoded struct with `Binding.Record`.
 
 ## Names, tags, and timestamps
 

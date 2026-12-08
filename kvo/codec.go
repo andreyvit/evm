@@ -2,6 +2,7 @@ package kvo
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"reflect"
 	"slices"
@@ -12,6 +13,10 @@ import (
 	"github.com/andreyvit/evm/values"
 )
 
+// ErrPartialModel reports that a full-row packed codec operation was called on a
+// binding whose model is partial.
+var ErrPartialModel = errors.New("kvo: partial model cannot be used for full packed row storage")
+
 // Binding is immutable schema metadata, reusable across transactions and
 // programs. Retain configured bindings: using one publishes permanent
 // representation IDs, never per-record or per-transaction metadata.
@@ -19,10 +24,32 @@ type Binding struct {
 	root            *nativePlan
 	generated       *Generated
 	representations *representationSet
+	partial         bool
+}
+
+// IsPartial reports whether this binding was built from a partial model.
+// Partial bindings support view and projection operations (Record, MessagePack,
+// DecodeProperty, TryDecodeRecord) but reject full-row packed codec operations
+// (Encode, Decode, Validate, Encoded, Generate).
+func (b *Binding) IsPartial() bool { return b != nil && b.partial }
+
+func (b *Binding) partialError(op string) error {
+	return fmt.Errorf("%w: cannot %s with partial model %s (%v)", ErrPartialModel, op, b.root.model.Name(), b.root.typ)
+}
+
+func (b *Binding) requireComplete(op string) {
+	if b.IsPartial() {
+		panic(b.partialError(op))
+	}
 }
 
 // Bind returns the shared default binding for a Go struct and logical model.
 // Configure generated/native access once and reuse the returned binding.
+//
+// Complete models require every exported persisted field of the Go struct (and
+// nested entity structs) to be covered by the model. Partial models (marked via
+// ModelBuilder.Partial) skip completeness checks and support view/projection
+// access without full-row packed codec operations.
 func Bind(t reflect.Type, model *Model) *Binding {
 	if model == nil || t == nil || t.Kind() != reflect.Struct {
 		nativePanic(t, "expected a registered struct and model")
@@ -30,17 +57,45 @@ func Bind(t reflect.Type, model *Model) *Binding {
 	bindings.Lock()
 	defer bindings.Unlock()
 	key := bindingKey{t, model}
-	if b := bindings.full[key]; b != nil {
+	if b := bindings.byKey[key]; b != nil {
 		return b
 	}
-	b := &Binding{root: nativeCompile(t, model.Type(), make(map[nativePlanKey]*nativePlan), nil)}
-	b.initRepresentations()
-	bindings.full[key] = b
+	b := compileBinding(t, model, nil)
+	bindings.byKey[key] = b
+	return b
+}
+
+// BindFields creates a binding using an explicit FieldMap instead of struct
+// tags or registered native mappings. Passing a nil FieldMap returns the shared
+// default binding from Bind. Non-nil field maps create independent bindings;
+// build them once and retain them.
+func BindFields(t reflect.Type, model *Model, fields FieldMap) *Binding {
+	if model == nil || t == nil || t.Kind() != reflect.Struct {
+		nativePanic(t, "expected a struct and model")
+	}
+	if fields == nil {
+		return Bind(t, model)
+	}
+	return compileBinding(t, model, fields)
+}
+
+func compileBinding(t reflect.Type, model *Model, fields FieldMap) *Binding {
+	strict := !model.IsPartial()
+	b := &Binding{
+		root:    nativeCompile(t, model.Type(), make(map[nativePlanKey]*nativePlan), fields, strict),
+		partial: model.IsPartial(),
+	}
+	if !b.partial {
+		b.initRepresentations()
+	}
 	return b
 }
 
 // TryEncode reports data that the declared storage policies cannot represent.
 func (b *Binding) TryEncode(dst []byte, row reflect.Value, layout row2.Layout) (out []byte, err error) {
+	if b.IsPartial() {
+		return nil, b.partialError("encode packed row")
+	}
 	defer func() {
 		if x := recover(); x != nil {
 			err = recoveredError("KVO encode", x)
@@ -52,6 +107,7 @@ func (b *Binding) TryEncode(dst []byte, row reflect.Value, layout row2.Layout) (
 // Encode appends the bound row to dst using layout and panics on an encoding error. Use
 // [Binding.TryEncode] to handle errors.
 func (b *Binding) Encode(dst []byte, row reflect.Value, layout row2.Layout) []byte {
+	b.requireComplete("encode packed row")
 	if b.generated != nil {
 		if !row.CanAddr() {
 			copy := reflect.New(row.Type())
@@ -138,8 +194,14 @@ func (p *nativePlan) emit(w *row2.Writer, v reflect.Value, key uint64, text stri
 			value = values.Float(v.Float())
 		}
 	case nativeBytes:
-		value = values.Bytes(v.Bytes())
-		keep = keep || !v.IsNil()
+		if p.typ.Kind() == reflect.Array {
+			if !v.IsZero() {
+				value = values.Bytes(nativeByteArray(v))
+			}
+		} else {
+			value = values.Bytes(v.Bytes())
+			keep = keep || !v.IsNil()
+		}
 	case nativeTimestamp:
 		value = values.Time(nativeTimestampValue(v))
 	case nativeJSON:
@@ -220,6 +282,9 @@ func (b *Binding) Decode(raw []byte, dst reflect.Value) {
 
 // TryDecode materializes owned Go values. Validation follows the model into each child.
 func (b *Binding) TryDecode(raw []byte, dst reflect.Value) (err error) {
+	if b.IsPartial() {
+		return b.partialError("decode packed row")
+	}
 	defer func() {
 		if x := recover(); x != nil {
 			err = recoveredError("KVO decode", x)
@@ -286,7 +351,18 @@ func (p *nativePlan) read(dst reflect.Value, v values.Value, present bool, depth
 		dst.SetString(string(v.AsBytes()))
 	case nativeBytes:
 		if present {
-			dst.SetBytes(append([]byte{}, v.AsBytes()...))
+			if dst.Kind() == reflect.Array {
+				raw := v.AsBytes()
+				if len(raw) == 0 {
+					dst.SetZero()
+				} else if len(raw) != dst.Len() {
+					panic(row2.ErrValue)
+				} else {
+					reflect.Copy(dst, reflect.ValueOf(raw))
+				}
+			} else {
+				dst.SetBytes(append([]byte{}, v.AsBytes()...))
+			}
 		}
 	default:
 		view := p.openContainer(v)
@@ -333,6 +409,15 @@ func (p *nativePlan) read(dst reflect.Value, v values.Value, present bool, depth
 			}
 		}
 	}
+}
+
+func nativeByteArray(v reflect.Value) []byte {
+	if v.CanAddr() {
+		return v.Slice(0, v.Len()).Bytes()
+	}
+	buf := make([]byte, v.Len())
+	reflect.Copy(reflect.ValueOf(buf), v)
+	return buf
 }
 
 func (p *nativePlan) openContainer(v values.Value) row2.View {

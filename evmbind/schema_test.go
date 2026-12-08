@@ -576,13 +576,17 @@ func TestKVOUsesHostBindings(t *testing.T) {
 		kvo.NewProp(schema, 1, "count", kvo.NewIntType[fixture.Count]("count", nil), nil)
 		kvo.NewProp(schema, 2, "detail", dt, nil)
 		kvo.NewProp(schema, 3, "text", kvo.TMachineString, nil)
-		kvo.NewModel(schema, dt, func(b *kvo.ModelBuilder) { b.Prop(schema.MustPropByCode(3)) })
-		model := kvo.NewModel(schema, rt, func(b *kvo.ModelBuilder) { b.Prop(schema.MustPropByCode(1)); b.Prop(schema.MustPropByCode(2)) })
-		projection := kvo.Project(reflect.TypeFor[fixture.Row](), model, kvo.FieldMap{
+		kvo.NewModel(schema, dt, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(schema.MustPropByCode(3)) })
+		model := kvo.NewModel(schema, rt, func(b *kvo.ModelBuilder) {
+			b.Partial()
+			b.Prop(schema.MustPropByCode(1))
+			b.Prop(schema.MustPropByCode(2))
+		})
+		binding := kvo.BindFields(reflect.TypeFor[fixture.Row](), model, kvo.FieldMap{
 			reflect.TypeFor[fixture.Row](): {1: "Count", 2: "Detail"}, reflect.TypeFor[fixture.Detail](): {3: "Text"},
 		}).WithNativeSchema(s)
 		row := &fixture.Row{Count: 2, Detail: fixture.Detail{Text: "original"}}
-		r := projection.Record(reflect.ValueOf(row))
+		r := binding.Record(reflect.ValueOf(row))
 		if r.Native() != row || r.NativeType() != s.Type("Row") {
 			t.Fatal("lost native identity or type")
 		}

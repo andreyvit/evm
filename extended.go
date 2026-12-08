@@ -257,7 +257,7 @@ func (p *Program) validateExtended(f *linkedFunction, op ExtendedOp) bool {
 			return false
 		}
 		prop := op.Record.Model.PropByCode(op.Index)
-		if prop == nil {
+		if prop == nil || !op.Record.Model.IsExposedToEVMGuests(op.Index) {
 			return false
 		}
 		if op.Kind == ExtendedRecordList || op.Kind == ExtendedRecordListLen || op.Kind == ExtendedRecordListIndex {
@@ -280,7 +280,7 @@ func (p *Program) validateExtended(f *linkedFunction, op ExtendedOp) bool {
 				return false
 			}
 			leaf := child.PropByCode(op.ChildKey)
-			return leaf != nil && recordShapeMatches(leaf.AnyType(), s) && ins(pair) && outs(raw)
+			return leaf != nil && child.IsExposedToEVMGuests(op.ChildKey) && recordShapeMatches(leaf.AnyType(), s) && ins(pair) && outs(raw)
 		}
 		receiverRepr := op.Record.Pointer.Repr()
 		if op.Flags&RecordValueReceiver != 0 {

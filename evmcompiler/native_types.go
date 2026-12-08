@@ -345,8 +345,10 @@ func (e *typeEnvironment) addNativeMethods(pkg *types.Package, decl *evm.Package
 			}
 		}
 		for _, r := range decl.Records {
-			if r.Pointer == m.Receiver && r.Model.PropBySelector(m.Name) != nil {
-				return fmt.Errorf("method %s conflicts with a KVO property", m.Name)
+			if r.Pointer == m.Receiver {
+				if prop := r.Model.PropBySelector(m.Name); prop != nil && r.Model.IsExposedToEVMGuests(prop.Code()) {
+					return fmt.Errorf("method %s conflicts with a KVO property", m.Name)
+				}
 			}
 		}
 		sig, err := e.goSignature(m.Signature, m.Variadic, pkg)

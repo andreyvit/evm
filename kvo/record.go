@@ -28,32 +28,7 @@ func (m FieldMap) resolve(t reflect.Type, model *Model) []NativeField {
 	return resolveNativeFields(t, model, names)
 }
 
-// Projection binds properties to a Go struct or its MessagePack representation.
-// It does not provide a full row2 storage codec: the model may omit stored Go fields.
-type Projection struct{ root *nativePlan }
-
-// Project shares default projections (nil fields) by Go type and model.
-// Explicit field maps create independent configurations; build those once and
-// retain them, just like WithGenerated and WithNativeSchema configurations.
-func Project(t reflect.Type, m *Model, fields FieldMap) *Projection {
-	if m == nil || t == nil || t.Kind() != reflect.Struct {
-		nativePanic(t, "expected a struct and model")
-	}
-	if fields == nil {
-		bindings.Lock()
-		defer bindings.Unlock()
-		key := bindingKey{t, m}
-		if p := bindings.projections[key]; p != nil {
-			return p
-		}
-		p := &Projection{nativeCompile(t, m.Type(), make(map[nativePlanKey]*nativePlan), FieldMap{})}
-		bindings.projections[key] = p
-		return p
-	}
-	return &Projection{nativeCompile(t, m.Type(), make(map[nativePlanKey]*nativePlan), fields)}
-}
-func (p *Projection) recordView(ptr reflect.Value) recordView { return nativeRecord(p.root, ptr) }
-func (b *Binding) recordView(ptr reflect.Value) recordView    { return nativeRecord(b.root, ptr) }
+func (b *Binding) recordView(ptr reflect.Value) recordView { return nativeRecord(b.root, ptr) }
 func nativeRecord(p *nativePlan, ptr reflect.Value) recordView {
 	if ptr.Kind() != reflect.Pointer || ptr.IsNil() || ptr.Type().Elem() != p.typ {
 		panic(row2.ErrType)
@@ -243,6 +218,12 @@ func nativeValue(p *nativePlan, v reflect.Value, layout row2.Layout) values.Valu
 	case nativeString:
 		return values.String(v.String())
 	case nativeBytes:
+		if p.typ.Kind() == reflect.Array {
+			if v.IsZero() {
+				return values.Value{}
+			}
+			return values.Bytes(bytes.Clone(nativeByteArray(v)))
+		}
 		return values.Bytes(bytes.Clone(v.Bytes()))
 	default:
 		// Requesting a whole collection or object explicitly materializes that

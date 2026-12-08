@@ -27,8 +27,8 @@ func TestNativeCallbackRecordIdentity(t *testing.T) {
 		Total int64    `msgpack:"total"`
 		Tags  []string `msgpack:"tags"`
 	}
-	projection := kvo.Project(reflect.TypeFor[customer](), model, kvo.FieldMap{reflect.TypeFor[customer](): {total: "Total", tags: "Tags"}})
-	value := projection.MessagePack(msgpack.Encode(nil, reflect.ValueOf(&customer{42, []string{"one", "two"}})))
+	binding := kvo.BindFields(reflect.TypeFor[customer](), model, kvo.FieldMap{reflect.TypeFor[customer](): {total: "Total", tags: "Tags"}})
+	value := binding.MessagePack(msgpack.Encode(nil, reflect.ValueOf(&customer{42, []string{"one", "two"}})))
 	pkg := evm.Package{Path: "db", Records: []*evm.RecordType{record}, Types: []evm.TypeDecl{{Shape: callback}}, Functions: []evm.ExternalFunction{{Name: "Visit", Signature: evm.Signature{Params: []*values.Type{callback.Type}}, Call: func(c *evm.VM) error {
 		v, err := c.RecordValue(model, value)
 		if err != nil {

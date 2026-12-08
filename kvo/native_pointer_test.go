@@ -13,21 +13,40 @@ func TestRecordNativePointer(t *testing.T) {
 	name := kvo.NewStringProp[string](s, 1, "name", kvo.TMachineString)
 	m := kvo.NewModel(s, kvo.NewEntityType(s, "Row", reflect.TypeFor[decodeRecordRow]()), func(b *kvo.ModelBuilder) { b.Prop(name) })
 	b := kvo.Bind(reflect.TypeFor[decodeRecordRow](), m)
-	p := kvo.Project(reflect.TypeFor[decodeRecordRow](), m, nil)
-	for _, open := range []func(reflect.Value) kvo.Record{b.Record, p.Record} {
-		for _, ptr := range []*decodeRecordRow{nil, {Name: "live"}} {
-			r := open(reflect.ValueOf(ptr))
-			if r.NativePointer() != ptr || r.Model() != m || r.Missing() != (ptr == nil) {
-				t.Fatal("native pointer metadata lost")
+	ps := kvo.NewSchema()
+	pName := kvo.NewStringProp[string](ps, 1, "name", kvo.TMachineString)
+	pm := kvo.NewModel(ps, kvo.NewEntityType(ps, "PartialRow", reflect.TypeFor[decodeRecordPartialRow]()), func(b *kvo.ModelBuilder) {
+		b.Partial()
+		b.Prop(pName)
+	})
+	pb := kvo.Bind(reflect.TypeFor[decodeRecordPartialRow](), pm)
+	for _, ptr := range []*decodeRecordRow{nil, {Name: "live"}} {
+		r := b.Record(reflect.ValueOf(ptr))
+		if r.NativePointer() != ptr || r.Model() != m || r.Missing() != (ptr == nil) {
+			t.Fatal("native pointer metadata lost")
+		}
+		if ptr == nil && r.Native() != nil {
+			t.Fatal("Native changed missing-record behavior")
+		}
+		if ptr != nil {
+			ptr.Name = "changed"
+			if r.GetValue(1).AsString() != "changed" {
+				t.Fatal("native alias lost")
 			}
-			if ptr == nil && r.Native() != nil {
-				t.Fatal("Native changed missing-record behavior")
-			}
-			if ptr != nil {
-				ptr.Name = "changed"
-				if r.GetValue(1).AsString() != "changed" {
-					t.Fatal("native alias lost")
-				}
+		}
+	}
+	for _, ptr := range []*decodeRecordPartialRow{nil, {Name: "live"}} {
+		r := pb.Record(reflect.ValueOf(ptr))
+		if r.NativePointer() != ptr || r.Model() != pm || r.Missing() != (ptr == nil) {
+			t.Fatal("partial native pointer metadata lost")
+		}
+		if ptr == nil && r.Native() != nil {
+			t.Fatal("Native changed missing-record behavior")
+		}
+		if ptr != nil {
+			ptr.Name = "changed"
+			if r.GetValue(1).AsString() != "changed" {
+				t.Fatal("partial native alias lost")
 			}
 		}
 	}

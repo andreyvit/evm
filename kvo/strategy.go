@@ -14,18 +14,14 @@ import (
 // Encoded attaches a native binding without decoding any fields. Fastest can
 // subsequently materialize a Go struct; ordinary Get/Child still borrow bytes.
 func (b *Binding) encodedView(v row2.View) recordView {
+	b.requireComplete("open packed row")
 	return recordView{wire: v, plan: b.root, layout: b.root.layout, binding: b}
 }
-func (b *Binding) messagePackView(raw []byte) recordView    { return messagePackRecord(b.root, raw) }
-func (p *Projection) messagePackView(raw []byte) recordView { return messagePackRecord(p.root, raw) }
+func (b *Binding) messagePackView(raw []byte) recordView { return messagePackRecord(b.root, raw) }
 
 // DirectMessagePack reports whether the binding can read MessagePack fields without its
 // fallback decoder.
 func (b *Binding) DirectMessagePack() bool { return !b.root.msgFallback }
-
-// DirectMessagePack reports whether the binding can read MessagePack fields without its
-// fallback decoder.
-func (p *Projection) DirectMessagePack() bool { return !p.root.msgFallback }
 func messagePackRecord(p *nativePlan, raw []byte) recordView {
 	if len(raw) == 0 {
 		return recordView{plan: p}
@@ -67,7 +63,7 @@ func (r recordView) decode() recordView {
 		if err := msgpack.TryDecode(r.msg.Raw(), dst.Elem()); err != nil {
 			panic(err)
 		}
-	} else if r.binding != nil {
+	} else if r.binding != nil && !r.binding.IsPartial() {
 		if err := r.binding.TryDecode(r.wire.Raw(), dst.Elem()); err != nil {
 			panic(err)
 		}
@@ -422,10 +418,10 @@ func encodeMessagePackLeaf(p *nativePlan, s row2.Step, x values.Value) []byte {
 	return raw
 }
 
-// HasNativeField reports whether a projection exposes a direct Go field index.
+// HasNativeField reports whether a binding exposes a direct Go field index.
 // EDB uses this once during registration to avoid decoding unexposed row keys.
-func (p *Projection) HasNativeField(index int) bool {
-	for _, f := range p.root.fields {
+func (b *Binding) HasNativeField(index int) bool {
+	for _, f := range b.root.fields {
 		if f.index == index {
 			return true
 		}

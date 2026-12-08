@@ -86,6 +86,9 @@ func (e *typeEnvironment) collectNativeViewLeaves() {
 		for _, row := range pkg.Records {
 			if row.Mutable {
 				for _, prop := range row.Model.AllProps() {
+					if !row.Model.IsExposedToEVMGuests(prop.Code()) {
+						continue
+					}
 					walk(prop.AnyType(), false)
 				}
 			}

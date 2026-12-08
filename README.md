@@ -1331,13 +1331,17 @@ Deep dives: [KVO overview](kvo/README.md) ·
 
 #### Represent, read, edit, and lifetimes
 
-- **Representations:** `kvo.Bind(goType, model)` (full struct) or
-  `kvo.Project(goType, model, fields)` (subset/custom map) produce records over
-  Go structs (`binding.Record`), Fast2/Compact2 rows (`binding.Encoded(row2.Open(bytes))`,
-  `row2.Trusted`, `kvo.Encoded(view).WithModel(model)`), or MessagePack rows
-  (`binding.MessagePack`). Encode with `binding.Encode(..., row2.Fast2|Compact2)`
-  or `msgpack.Encode`; decode/validate with `Decode`, `TryDecodeRecord`,
-  `Validate`. Mix layouts in one row with `kvo.Compact`.
+- **Representations:** `kvo.Bind(goType, model)` (or
+  `kvo.BindFields(goType, model, fields)` for an explicit field map) produces
+  records over Go structs (`binding.Record`), Fast2/Compact2 rows
+  (`binding.Encoded(row2.Open(bytes))`, `row2.Trusted`,
+  `kvo.Encoded(view).WithModel(model)`), or MessagePack rows
+  (`binding.MessagePack`). Complete models check struct completeness and support
+  full-row `Encode` / `Decode` / `Validate` / `Encoded` / `Generate`; models
+  marked with `b.Partial()` skip completeness checks and support view/projection
+  access (`Record`, `MessagePack`, `DecodeProperty`, `TryDecodeRecord`) while
+  rejecting full-row packed storage operations. Mix layouts in one row with
+  `kvo.Compact`.
 - **Decode once & generated fields:** Call `record.Fastest()` to decode once
   for repeated reads (`Fast()` keeps Fast2 as-is), `NativePointer()` /
   `Native()` to get the Go struct pointer, and `WithGenerated` /

@@ -193,7 +193,7 @@ func TestNativeRegistrationAfterModel(t *testing.T) {
 	count := NewSignedProp[int64](s, 1, "count", TInt64)
 	m := NewModel(s, NewEntityType(s, "late"), func(b *ModelBuilder) { b.Prop(count) })
 	m.RegisterNativeType(reflect.TypeFor[row]())
-	r := Project(reflect.TypeFor[row](), m, nil).Record(reflect.ValueOf(&row{Count: 42}))
+	r := Bind(reflect.TypeFor[row](), m).Record(reflect.ValueOf(&row{Count: 42}))
 	if got := r.GetValue(1).AsInt(); got != 42 {
 		t.Fatalf("count = %d", got)
 	}
@@ -227,7 +227,7 @@ func TestNativeRegistrationFieldMap(t *testing.T) {
 	}
 	s := NewSchema()
 	count := NewSignedProp[int64](s, 1, "sample:count", TInt64)
-	m := NewModel(s, NewEntityType(s, "mapped"), func(b *ModelBuilder) { b.Prop(count) })
+	m := NewModel(s, NewEntityType(s, "mapped"), func(b *ModelBuilder) { b.Partial(); b.Prop(count) })
 	m.RegisterNativeType(reflect.TypeFor[tagged](), nil)
 	fields := map[PropCode]string{1: "Number"}
 	m.RegisterNativeType(reflect.TypeFor[untagged](), fields)
@@ -235,9 +235,9 @@ func TestNativeRegistrationFieldMap(t *testing.T) {
 	for _, row := range []any{&tagged{42, "keep"}, &untagged{42, "keep"}} {
 		typ := reflect.TypeOf(row).Elem()
 		t.Run(typ.Name(), func(t *testing.T) {
-			p := Project(typ, m, nil)
-			if p != Project(typ, m, nil) || !p.DirectMessagePack() {
-				t.Fatal("registered projection is not shared or direct")
+			p := Bind(typ, m)
+			if p != Bind(typ, m) || !p.IsPartial() || !p.DirectMessagePack() {
+				t.Fatal("registered binding is not shared, partial, or direct")
 			}
 			for _, r := range []Record{p.Record(reflect.ValueOf(row)), p.MessagePack(msgpack.Encode(nil, reflect.ValueOf(row)))} {
 				if got := r.Get(count); got != 42 {

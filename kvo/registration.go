@@ -52,6 +52,5 @@ type bindingKey struct {
 // share their plans too, instead of creating permanent descriptors on each use.
 var bindings = struct {
 	sync.Mutex
-	full        map[bindingKey]*Binding
-	projections map[bindingKey]*Projection
-}{full: make(map[bindingKey]*Binding), projections: make(map[bindingKey]*Projection)}
+	byKey map[bindingKey]*Binding
+}{byKey: make(map[bindingKey]*Binding)}

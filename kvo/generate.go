@@ -75,7 +75,9 @@ func (b Binding) WithGenerated(g *Generated, mode nativebind.Mode) *Binding {
 	} else {
 		b.generated = nil
 	}
-	b.initRepresentations()
+	if !b.partial {
+		b.initRepresentations()
+	}
 	return &b
 }
 
@@ -91,6 +93,9 @@ func (b *Binding) Generate(pkg, name string) []byte {
 // TryGenerate emits a binding in the row's own package. The caller writes the
 // returned Go file during go generate and passes its variable to RecordStorage.
 func (b *Binding) TryGenerate(pkg, name string) ([]byte, error) {
+	if b.IsPartial() {
+		return nil, b.partialError("generate packed codec")
+	}
 	if !token.IsIdentifier(pkg) || !token.IsIdentifier(name) {
 		return nil, fmt.Errorf("invalid package or binding name")
 	}
@@ -234,8 +239,12 @@ func (b *Binding) TryGenerate(pkg, name string) ([]byte, error) {
 		case nativeString:
 			scalar = "values.String(string(v))"
 		case nativeBytes:
-			line("keep=keep||v!=nil")
-			scalar = "values.Bytes(v)"
+			if p.typ.Kind() == reflect.Array {
+				line("if v!=(%s{}){w.Put(k,s,values.Bytes(v[:]),row2.Bytes)}else if keep{w.PutPresent(k,s,values.Value{},row2.Bytes)}", typ)
+			} else {
+				line("keep=keep||v!=nil")
+				scalar = "values.Bytes(v)"
+			}
 		case nativeOption:
 			if p.elem.nilable() {
 				line("if v.Present&&v.Value==nil{panic(row2.ErrValue)}")
@@ -314,7 +323,11 @@ func (b *Binding) TryGenerate(pkg, name string) ([]byte, error) {
 		case nativeString:
 			line("out=%s(v.AsBytes())", typ)
 		case nativeBytes:
-			line("if present{out=append(%s{},v.AsBytes()...)}", typ)
+			if p.typ.Kind() == reflect.Array {
+				line("if present{raw:=v.AsBytes();if len(raw)!=0{if len(raw)!=len(out){panic(row2.ErrValue)};copy(out[:],raw)}}")
+			} else {
+				line("if present{out=append(%s{},v.AsBytes()...)}", typ)
+			}
 		case nativePointer:
 			line("if present{x:=%sR%d(v,true,d+1);out=&x}", name, el)
 		case nativeOption:

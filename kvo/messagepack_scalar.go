@@ -25,7 +25,8 @@ func RegisterMessagePackScalar(t reflect.Type, decode func(msgpack.View) values.
 		panic("record: invalid MessagePack scalar decoder")
 	}
 	k := t.Kind()
-	if k != reflect.String && k != reflect.Bool && !(k >= reflect.Int && k <= reflect.Float64) {
+	isBytes := (k == reflect.Slice || k == reflect.Array) && t.Elem() == reflect.TypeFor[byte]()
+	if k != reflect.String && k != reflect.Bool && !(k >= reflect.Int && k <= reflect.Float64) && !isBytes {
 		panic("record: MessagePack decoder requires a scalar type")
 	}
 	messagePackScalars.Lock()

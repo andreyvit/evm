@@ -130,8 +130,8 @@ func TestNativeClonePreservesDataGraph(t *testing.T) {
 	s := kvo.NewSchema()
 	e := kvo.NewEntityType(s, "graph")
 	kvo.NewProp(s, 1, "name", kvo.TMachineString, nil)
-	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) { b.Prop(s.MustPropByCode(1)) })
-	p := kvo.Project(reflect.TypeFor[cloneGraph](), m, kvo.FieldMap{reflect.TypeFor[cloneGraph](): {1: "Name"}})
+	m := kvo.NewModel(s, e, func(b *kvo.ModelBuilder) { b.Partial(); b.Prop(s.MustPropByCode(1)) })
+	p := kvo.BindFields(reflect.TypeFor[cloneGraph](), m, kvo.FieldMap{reflect.TypeFor[cloneGraph](): {1: "Name"}})
 	data := []byte{1, 2, 3, 4}
 	g := &cloneGraph{Name: "before", Data: data[:2], private: []byte{5}, When: time.Now()}
 	g.Self = g

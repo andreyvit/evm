@@ -45,16 +45,15 @@ func TestNamedTimeMigrationEdits(t *testing.T) {
 	s := NewSchema()
 	at := NewTimeProp(s, 1, "at")
 	m := NewModel(s, NewEntityType(s, "timed", reflect.TypeFor[migrationTimeRow]()), func(b *ModelBuilder) { b.Prop(at) })
-	p := Project(reflect.TypeFor[migrationTimeRow](), m, nil)
 	b := Bind(reflect.TypeFor[migrationTimeRow](), m)
 	for _, tm := range []time.Time{{}, time.Date(2021, 4, 5, 6, 7, 8, 123456789, time.UTC)} {
 		for _, format := range []string{"native", "MessagePack", "Fast2", "Compact2"} {
 			t.Run(fmt.Sprint(tm, "/", format), func(t *testing.T) {
 				input := &migrationTimeRow{At: migrationTime(tm)}
-				r := p.Record(reflect.ValueOf(input))
+				r := b.Record(reflect.ValueOf(input))
 				switch format {
 				case "MessagePack":
-					r = p.MessagePack(wire.Encode(nil, reflect.ValueOf(input)))
+					r = b.MessagePack(wire.Encode(nil, reflect.ValueOf(input)))
 				case "Fast2":
 					r = b.Encoded(row2.Open(b.Encode(nil, reflect.ValueOf(input).Elem(), row2.Fast2)))
 				case "Compact2":
@@ -67,7 +66,7 @@ func TestNamedTimeMigrationEdits(t *testing.T) {
 					t.Fatalf("Has=%v, time=%v", got, tm)
 				}
 				var property migrationTime
-				if err := p.TryDecodeProperty(reflect.ValueOf(&property).Elem(), r, at.Code()); err != nil {
+				if err := b.TryDecodeProperty(reflect.ValueOf(&property).Elem(), r, at.Code()); err != nil {
 					t.Fatal(err)
 				}
 				if !time.Time(property).Equal(tm) {
@@ -100,12 +99,12 @@ func TestNamedTimeMigrationEdits(t *testing.T) {
 		}
 	}
 	for _, raw := range [][]byte{{0x80}, {0x81, 0xa2, 'a', 't', 0xc0}} {
-		r := p.MessagePack(raw)
+		r := b.MessagePack(raw)
 		if r.Has(at.Code()) || r.Edit().Has(at) {
 			t.Fatal("missing/nil named timestamp is present")
 		}
 		property := migrationTime(time.Now())
-		if err := p.TryDecodeProperty(reflect.ValueOf(&property).Elem(), r, at.Code()); err != nil {
+		if err := b.TryDecodeProperty(reflect.ValueOf(&property).Elem(), r, at.Code()); err != nil {
 			t.Fatal(err)
 		}
 		if !time.Time(property).IsZero() {

@@ -64,6 +64,16 @@ func payloadField(b []byte) Field {
 // IsZero reports whether the field carries a zero word or an empty payload.
 func (v Field) IsZero() bool { return v.num == 0 }
 
+// Raw returns an inline word or borrowed payload bytes. A nil payload
+// means the field holds an inline word, which may be zero. Use View.Has
+// or iteration to distinguish an explicit zero from a missing field.
+func (v Field) Raw() (word uint64, payload []byte) {
+	if v.ptr == nil {
+		return v.num, nil
+	}
+	return 0, v.Payload()
+}
+
 // Payload returns the borrowed bytes for a payload field. A nonzero inline word has no
 // payload.
 func (v Field) Payload() []byte {

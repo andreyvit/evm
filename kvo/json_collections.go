@@ -1,8 +1,10 @@
 package kvo
 
 import (
+	"fmt"
 	"reflect"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/andreyvit/evm/kvo/codec/msgpack"
 	"github.com/andreyvit/evm/kvo/codec/row2"
@@ -11,7 +13,7 @@ import (
 
 // JSON traverses the original containers. Materializing row2 first would reject
 // valid MessagePack/native nil entries and needlessly allocate encoded copies.
-func jsonCollectionField(r recordView, key uint64, typ AnyType, o JSONOptions, depth int) (any, error) {
+func jsonCollectionField(r recordView, key uint64, typ AnyType, o jsonProjection, depth int) (any, error) {
 	if r.plan != nil {
 		f := r.plan.field(key)
 		if r.object != nil {
@@ -25,7 +27,7 @@ func jsonCollectionField(r recordView, key uint64, typ AnyType, o JSONOptions, d
 	return jsonPresentData(v, typ, o, depth, len(v.AsBytes()) != 0 || r.Has(key))
 }
 
-func jsonNativeData(p *nativePlan, v reflect.Value, typ AnyType, o JSONOptions, depth int) (any, error) {
+func jsonNativeData(p *nativePlan, v reflect.Value, typ AnyType, o jsonProjection, depth int) (any, error) {
 	if err := jsonCheck(o, 32, depth); err != nil {
 		return nil, err
 	}
@@ -39,7 +41,7 @@ func jsonNativeData(p *nativePlan, v reflect.Value, typ AnyType, o JSONOptions, 
 			copy.Set(v)
 			v = copy
 		}
-		return jsonObject(nativeRecord(p, v.Addr()), m, o, depth)
+		return jsonRecordData(nativeRecord(p, v.Addr()), m, o, depth)
 	}
 	switch typ := typ.(type) {
 	case *ListType:
@@ -66,12 +68,17 @@ func jsonNativeData(p *nativePlan, v reflect.Value, typ AnyType, o JSONOptions, 
 			if err := jsonCheck(o, row2.PayloadSize(key), depth); err != nil {
 				return nil, err
 			}
-			name := jsonMapKey(key, typ.MapKeyType())
+			name, err := jsonProjectedMapKey(key, typ.MapKeyType(), o, depth+1)
+			if err != nil {
+				return nil, err
+			}
 			x, err := jsonNativeData(p.elem, it.Value(), typ.ItemType(), o, depth+1)
 			if err != nil {
 				return nil, err
 			}
-			out[name] = x
+			if err := addJSONMapEntry(out, name, x, o.ordered); err != nil {
+				return nil, err
+			}
 		}
 		return out, nil
 	default:
@@ -79,7 +86,7 @@ func jsonNativeData(p *nativePlan, v reflect.Value, typ AnyType, o JSONOptions, 
 	}
 }
 
-func jsonMessagePackData(p *nativePlan, raw msgpack.View, typ AnyType, o JSONOptions, depth int) (any, error) {
+func jsonMessagePackData(p *nativePlan, raw msgpack.View, typ AnyType, o jsonProjection, depth int) (any, error) {
 	if err := jsonCheck(o, 32, depth); err != nil {
 		return nil, err
 	}
@@ -88,7 +95,7 @@ func jsonMessagePackData(p *nativePlan, raw msgpack.View, typ AnyType, o JSONOpt
 		if r.Missing() {
 			return nil, nil
 		}
-		return jsonObject(r, m, o, depth)
+		return jsonRecordData(r, m, o, depth)
 	}
 	if p.kind == nativePointer && raw.Nil() || p.kind == nativeOption && !raw.Lookup("Present").Bool() {
 		return nil, nil
@@ -165,16 +172,35 @@ func jsonMessagePackData(p *nativePlan, raw msgpack.View, typ AnyType, o JSONOpt
 			if err := jsonCheck(o, row2.PayloadSize(key), depth); err != nil {
 				return nil, err
 			}
-			name := jsonMapKey(key, typ.MapKeyType())
+			name, err := jsonProjectedMapKey(key, typ.MapKeyType(), o, depth+1)
+			if err != nil {
+				return nil, err
+			}
 			x, err := jsonMessagePackData(p.elem, v, typ.ItemType(), o, depth+1)
 			if err != nil {
 				return nil, err
 			}
-			out[name] = x
+			if err := addJSONMapEntry(out, name, x, o.ordered); err != nil {
+				return nil, err
+			}
 		}
 		return out, nil
 	}
 	panic(row2.ErrKind)
+}
+
+func addJSONMapEntry(out map[string]any, name string, value any, ordered bool) error {
+	if ordered {
+		// encoding/json replaces invalid UTF-8 with U+FFFD when it writes keys.
+		if !utf8.ValidString(name) {
+			name = string([]rune(name))
+		}
+		if _, exists := out[name]; exists {
+			return fmt.Errorf("duplicate projected JSON map key %q", name)
+		}
+	}
+	out[name] = value
+	return nil
 }
 
 func jsonMapKey(v values.Value, typ AnyType) string {

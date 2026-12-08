@@ -18,6 +18,15 @@ type JSONOptions struct {
 	// (and properties referencing models marked DoNotExposeToEVMGuests).
 	// Default false omits them (fail-closed for guest-facing JSON).
 	IncludeUnexposedToEVMGuests bool
+	// OmitZero skips zero-valued fields in the ordered projection.
+	OmitZero bool
+	// IncludeUnknown appends raw packed fields to the ordered projection.
+	IncludeUnknown bool
+}
+
+type jsonProjection struct {
+	JSONOptions
+	ordered bool
 }
 
 // ToJSON copies schema properties into JSON data, retaining native scalar codecs.
@@ -29,12 +38,14 @@ func (r recordView) ToJSON(model *Model, options JSONOptions) (map[string]any, e
 	if options.Context == nil {
 		options.Context = context.Background()
 	}
-	return jsonObject(r, model, options, 0)
+	return jsonObject(r, model, jsonProjection{JSONOptions: options}, 0)
 }
 
-func jsonCheck(o JSONOptions, n uint64, depth int) error {
-	if depth > 128 {
-		return fmt.Errorf("JSON nesting exceeds 128")
+const maxJSONDepth = 128
+
+func jsonCheck(o jsonProjection, n uint64, depth int) error {
+	if depth > maxJSONDepth {
+		return fmt.Errorf("JSON nesting exceeds %d", maxJSONDepth)
 	}
 	if err := o.Context.Err(); err != nil {
 		return err
@@ -44,7 +55,7 @@ func jsonCheck(o JSONOptions, n uint64, depth int) error {
 	}
 	return nil
 }
-func jsonObject(r recordView, model *Model, o JSONOptions, depth int) (map[string]any, error) {
+func jsonObject(r recordView, model *Model, o jsonProjection, depth int) (map[string]any, error) {
 	props := model.AllProps()
 	count := len(props)
 	if !o.IncludeUnexposedToEVMGuests {
@@ -85,12 +96,12 @@ func jsonObject(r recordView, model *Model, o JSONOptions, depth int) (map[strin
 	}
 	return out, nil
 }
-func jsonData(v values.Value, typ AnyType, o JSONOptions, depth int) (any, error) {
+func jsonData(v values.Value, typ AnyType, o jsonProjection, depth int) (any, error) {
 	return jsonPresentData(v, typ, o, depth, false)
 }
 
 // Empty encoded containers have no payload; their parent carries presence.
-func jsonPresentData(v values.Value, typ AnyType, o JSONOptions, depth int, present bool) (any, error) {
+func jsonPresentData(v values.Value, typ AnyType, o jsonProjection, depth int, present bool) (any, error) {
 	if err := jsonCheck(o, row2.PayloadSize(v)+32, depth); err != nil {
 		return nil, err
 	}
@@ -98,12 +109,15 @@ func jsonPresentData(v values.Value, typ AnyType, o JSONOptions, depth int, pres
 		if row2.Trusted(v.AsBytes()).Missing() && !present {
 			return nil, nil
 		}
-		return jsonObject(encodedView(row2.Trusted(v.AsBytes())).WithModel(model), model, o, depth+1)
+		return jsonRecordData(encodedView(row2.Trusted(v.AsBytes())).WithModel(model), model, o, depth+1)
 	}
 	switch typ := typ.(type) {
 	case *JSONType:
 		if err := jsonCheck(o, uint64(len(v.AsBytes()))*8, depth); err != nil {
 			return nil, err
+		}
+		if o.ordered {
+			return decodeJSONData(v.AsBytes())
 		}
 		var out any
 		DecodeJSON(v, &out)
@@ -111,7 +125,11 @@ func jsonPresentData(v values.Value, typ AnyType, o JSONOptions, depth int, pres
 	case *WordType:
 		t := typ.NativeType()
 		if t == reflect.TypeFor[time.Time]() {
-			return Uint64ToTime(v.AsUint()), nil
+			t := Uint64ToTime(v.AsUint())
+			if o.ordered {
+				t = t.UTC()
+			}
+			return t, nil
 		}
 		out := reflect.New(t).Elem()
 		switch t.Kind() {
@@ -133,10 +151,22 @@ func jsonPresentData(v values.Value, typ AnyType, o JSONOptions, depth int, pres
 		if typ == TTimestamp {
 			return v.AsTime(), nil
 		}
-		if typ.NativeType().Kind() == reflect.String {
-			return string(v.AsBytes()), nil
+		t := typ.NativeType()
+		if t.Kind() == reflect.String {
+			text := string(v.AsBytes())
+			if o.ordered {
+				return reflect.ValueOf(text).Convert(t).Interface(), nil
+			}
+			return text, nil
 		}
-		return append([]byte(nil), v.AsBytes()...), nil
+		data := append([]byte(nil), v.AsBytes()...)
+		if o.ordered {
+			if present && data == nil {
+				data = []byte{}
+			}
+			return reflect.ValueOf(data).Convert(t).Interface(), nil
+		}
+		return data, nil
 	case *ListType:
 		view := row2.Trusted(v.AsBytes())
 		if view.Missing() && !present {
@@ -176,13 +206,19 @@ func jsonPresentData(v values.Value, typ AnyType, o JSONOptions, depth int, pres
 			}
 			name := string(text)
 			if view.Kind() != row2.Dictionary {
-				name = jsonMapKey(values.Uint(key), typ.MapKeyType())
+				var err error
+				name, err = jsonProjectedMapKey(values.Uint(key), typ.MapKeyType(), o, depth+1)
+				if err != nil {
+					return nil, err
+				}
 			}
 			item, err := jsonPresentData(cell.Decode(Encoding(typ.ItemType())), typ.ItemType(), o, depth+1, true)
 			if err != nil {
 				return nil, err
 			}
-			out[name] = item
+			if err := addJSONMapEntry(out, name, item, o.ordered); err != nil {
+				return nil, err
+			}
 		}
 		return out, nil
 	}

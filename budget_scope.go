@@ -107,16 +107,16 @@ func deadlineErr(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// NarrowCPUBudget starts an adjustable time scope. Enclosing limits still apply.
+// NarrowTimeBudget starts an adjustable time scope. Enclosing limits still apply.
 // Memory is charged to the invocation, including across transaction scopes.
-func (c *VM) NarrowCPUBudget(soft, hard time.Duration) *BudgetScope {
-	return c.NarrowCPUBudgetFrom(time.Now(), soft, hard)
+func (c *VM) NarrowTimeBudget(soft, hard time.Duration) *BudgetScope {
+	return c.NarrowTimeBudgetFrom(time.Now(), soft, hard)
 }
 
-// NarrowCPUBudgetFrom counts elapsed time from acquisition of a host resource.
-func (c *VM) NarrowCPUBudgetFrom(start time.Time, soft, hard time.Duration) *BudgetScope {
+// NarrowTimeBudgetFrom counts elapsed time from acquisition of a host resource.
+func (c *VM) NarrowTimeBudgetFrom(start time.Time, soft, hard time.Duration) *BudgetScope {
 	if soft <= 0 || hard < soft {
-		panic("invalid CPU budgets")
+		panic("invalid time budgets")
 	}
 	s := c.NarrowBudget(0, start.Add(hard))
 	s.started, s.duration, s.hardDuration = start, soft, hard
@@ -136,8 +136,8 @@ func (c *VM) CheckBudget() error {
 	return deadlineErr(b.ctx)
 }
 
-// IncreaseCPUBudget adds wall time to the current scope, capped by the host.
-func (c *VM) IncreaseCPUBudget(ms uint64) error {
+// IncreaseTimeBudget adds wall time to the current scope, capped by the host.
+func (c *VM) IncreaseTimeBudget(ms uint64) error {
 	b := c.budget
 	if err := b.contextErr(); err != nil {
 		return err

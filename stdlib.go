@@ -57,8 +57,8 @@ func BindStandardFunction(path, name string, signature Signature) (*ExternalFunc
 	switch path {
 	case "evmruntime":
 		switch name {
-		case "IncreaseCPUBudget":
-			call = func(c *VM) error { return c.IncreaseCPUBudget(c.CallArgument(0).R) }
+		case "IncreaseTimeBudget":
+			call = func(c *VM) error { return c.IncreaseTimeBudget(c.CallArgument(0).R) }
 		case "IncreaseMemBudget":
 			call = func(c *VM) error { return c.IncreaseMemBudget(c.CallArgument(0).R, c.CallArgument(1).R) }
 		}

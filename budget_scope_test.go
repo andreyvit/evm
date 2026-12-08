@@ -88,10 +88,10 @@ func TestAdjustableBudgets(t *testing.T) {
 		name, body string
 		want       error
 	}{
-		{"extend scope", "host.Open(); evmruntime.IncreaseCPUBudget(50); host.Wait(); host.End()", nil},
+		{"extend scope", "host.Open(); evmruntime.IncreaseTimeBudget(50); host.Wait(); host.End()", nil},
 		{"soft expiry", "host.Open(); host.Wait(); host.End()", context.DeadlineExceeded},
-		{"hard cap", "host.Open(); evmruntime.IncreaseCPUBudget(^uint64(0)); host.WaitLong(); host.End()", context.DeadlineExceeded},
-		{"restore parent", "host.Open(); evmruntime.IncreaseCPUBudget(50); host.End(); host.WaitLong()", nil},
+		{"hard cap", "host.Open(); evmruntime.IncreaseTimeBudget(^uint64(0)); host.WaitLong(); host.End()", context.DeadlineExceeded},
+		{"restore parent", "host.Open(); evmruntime.IncreaseTimeBudget(50); host.End(); host.WaitLong()", nil},
 		{"allocation extension", "evmruntime.IncreaseMemBudget(4096,100); x:=make([]byte,2048); host.Size(len(x))", nil},
 		{"allocation cap", "evmruntime.IncreaseMemBudget(^uint64(0),^uint64(0)); x:=make([]byte,8192); host.Size(len(x))", evm.ErrAllocation},
 	} {
@@ -99,7 +99,7 @@ func TestAdjustableBudgets(t *testing.T) {
 			var scope *evm.BudgetScope
 			p := evm.Package{Path: "host", Functions: []evm.ExternalFunction{
 				{Name: "Open", Call: func(c *evm.VM) error {
-					scope = c.NarrowCPUBudget(10*time.Millisecond, 50*time.Millisecond)
+					scope = c.NarrowTimeBudget(10*time.Millisecond, 50*time.Millisecond)
 					return nil
 				}},
 				{Name: "End", Call: func(c *evm.VM) error { return scope.End(c) }},
@@ -139,7 +139,7 @@ func TestRunScopeCountsAgeBeforeGuestEntry(t *testing.T) {
 	}
 	detached := false
 	ctx := evm.WithRunScope(t.Context(), func(vm *evm.VM) func() {
-		vm.NarrowCPUBudgetFrom(time.Now().Add(-time.Minute), time.Second, time.Hour)
+		vm.NarrowTimeBudgetFrom(time.Now().Add(-time.Minute), time.Second, time.Hour)
 		return func() { detached = true }
 	})
 	out := []values.Value{values.Int(-1)}
@@ -155,7 +155,7 @@ func TestCheckBudget(t *testing.T) {
 		var checkErr error
 		p := evm.Package{Path: "host", Functions: []evm.ExternalFunction{
 			{Name: "Run", Call: func(c *evm.VM) error {
-				scope = c.NarrowCPUBudget(10*time.Millisecond, time.Second)
+				scope = c.NarrowTimeBudget(10*time.Millisecond, time.Second)
 				defer scope.End(c)
 				if err := c.CheckBudget(); err != nil {
 					return err

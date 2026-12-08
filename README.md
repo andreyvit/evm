@@ -1117,10 +1117,10 @@ EVM uses a **PHP-style share-nothing model** for host concurrency:
   VM is idle to start a fresh allowance and deadline (for a batch or between
   outermost runs). Parallel VMs spend independently.
 - **Stretchable ceilings & narrowing:** Set `HardDuration`, `HardAllocations`,
-  or `HardAllocationBytes` so host calls (`vm.IncreaseCPUBudget`,
-  `vm.IncreaseMemBudget`) or scripts (`evmruntime.IncreaseCPUBudget`,
+  or `HardAllocationBytes` so host calls (`vm.IncreaseTimeBudget`,
+  `vm.IncreaseMemBudget`) or scripts (`evmruntime.IncreaseTimeBudget`,
   `IncreaseMemBudget`) can request extra headroom. Narrow limits for a sub-step
-  with `vm.NarrowBudget` / `vm.NarrowCPUBudget` until `scope.End(vm)`.
+  with `vm.NarrowBudget` / `vm.NarrowTimeBudget` until `scope.End(vm)`.
 - **Accounting:** Work is charged on every exit including failure, and an
   exhausted meter stays exhausted until `vm.SetBudget` or a fresh `AcquireVM`.
   Allocation limits are cumulative over the budget's lifetime, not live heap

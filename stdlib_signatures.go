@@ -7,7 +7,7 @@ func standardSignature(path, name string) (params, results []string, ok bool) {
 	switch path + "." + name {
 	case "errors.comparable":
 		return []string{"any"}, []string{"bool"}, true
-	case "evmruntime.IncreaseCPUBudget":
+	case "evmruntime.IncreaseTimeBudget":
 		return []string{"uint64"}, []string{}, true
 	case "evmruntime.IncreaseMemBudget":
 		return []string{"uint64", "uint64"}, []string{}, true

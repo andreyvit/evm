@@ -2,6 +2,7 @@ package bench_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/andreyvit/evm"
@@ -76,5 +77,59 @@ func BenchmarkOptimizer(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func BenchmarkStringBranch(b *testing.B) {
+	m, err := evmcompiler.Compile("branches.go", `func LE(a, b string) int {
+		n := 0
+		for i := 0; i < 128; i++ { if a <= b { n++ } }
+		return n
+	}
+	func GE(a, b string) int {
+		n := 0
+		for i := 0; i < 128; i++ { if a >= b { n++ } }
+		return n
+	}`)
+	if err != nil {
+		b.Fatal(err)
+	}
+	p, err := evm.Link(m)
+	if err != nil {
+		b.Fatal(err)
+	}
+	prefix := strings.Repeat("x", 256)
+	for _, name := range []string{"LE", "GE"} {
+		fn, err := p.LookupFunction(name, nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, tc := range []struct{ name, a, b string }{
+			{"Short", "ant", "bee"},
+			{"ShortReversed", "bee", "ant"},
+			{"DifferentLengths", "key", "keys"},
+			{"LongPrefix", prefix + "a", prefix + "b"},
+			{"Equal", prefix, strings.Clone(prefix)},
+		} {
+			b.Run(name+"/"+tc.name, func(b *testing.B) {
+				vm := p.AcquireVM(context.Background())
+				defer vm.Release()
+				vm.SetBudget(evm.Limits{})
+				slots := []values.Value{values.String(tc.a), values.String(tc.b), {}}
+				var want int64
+				if name == "LE" && tc.a <= tc.b || name == "GE" && tc.a >= tc.b {
+					want = 128
+				}
+				if err := vm.Run(fn, slots); err != nil || slots[2].AsInt() != want {
+					b.Fatalf("got %d, %v, want %d", slots[2].AsInt(), err, want)
+				}
+				b.ReportAllocs()
+				for b.Loop() {
+					if err := vm.Run(fn, slots); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
 	}
 }

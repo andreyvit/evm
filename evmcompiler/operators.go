@@ -10,13 +10,29 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// Branch on equality with reversed successors when nobody needs the != value.
-func branchUsesInequality(i *ssa.BinOp) bool {
-	if i.Op != token.NEQ || len(*i.Referrers()) != 1 {
-		return false
+// branchComparisonOp returns the operator to emit. If it differs from the
+// original, the sole branch using the result must reverse its successors.
+func (f *lowerer) branchComparisonOp(i *ssa.BinOp) token.Token {
+	refs := *i.Referrers()
+	if !f.optimizing() || len(refs) != 1 {
+		return i.Op
 	}
-	_, ok := (*i.Referrers())[0].(*ssa.If)
-	return ok
+	if _, ok := refs[0].(*ssa.If); !ok {
+		return i.Op
+	}
+	if i.Op == token.NEQ {
+		return token.EQL
+	}
+	// Strings have a total order. NaNs rule out this rewrite for floats.
+	if i.X.Type().Underlying() == types.Typ[types.String] {
+		switch i.Op {
+		case token.LEQ:
+			return token.GTR
+		case token.GEQ:
+			return token.LSS
+		}
+	}
+	return i.Op
 }
 
 // immediateAdd returns the nonliteral operand and the signed addend. Narrow
@@ -55,11 +71,7 @@ func (f *lowerer) binary(i *ssa.BinOp) {
 	}
 	dst, x, y := f.regs[i][0], f.regs[i.X][0], f.regs[i.Y][0]
 	if i.Op == token.EQL || i.Op == token.NEQ || i.Op == token.LSS || i.Op == token.GTR || i.Op == token.LEQ || i.Op == token.GEQ {
-		op := i.Op
-		if f.optimizing() && branchUsesInequality(i) {
-			op = token.EQL
-		}
-		f.compare(dst, x, y, i.X.Type(), op)
+		f.compare(dst, x, y, i.X.Type(), f.branchComparisonOp(i))
 		return
 	}
 	if s := f.shape(i.Type()); s != nil && s.Kind == values.ComplexKind {

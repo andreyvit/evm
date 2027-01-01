@@ -708,7 +708,7 @@ func (f *lowerer) instruction(i ssa.Instruction) {
 		}
 		b := i.Block()
 		yes, no := f.edge(b, b.Succs[0]), f.edge(b, b.Succs[1])
-		if neg, ok := i.Cond.(*ssa.BinOp); f.optimizing() && ok && branchUsesInequality(neg) {
+		if cmp, ok := i.Cond.(*ssa.BinOp); ok && f.branchComparisonOp(cmp) != cmp.Op {
 			yes, no = no, yes
 		}
 		next := b.Index + 1

@@ -2,6 +2,7 @@ package evmcompiler_test
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 
@@ -59,5 +60,67 @@ func Run(n int, x float64) float64 {
 				t.Fatalf("raw=%v n=%d: got %v (%v), want %v", raw, n, out[0], err, want)
 			}
 		}
+	}
+}
+
+func TestStringBranchComparison(t *testing.T) {
+	const src = `type Key string
+	func LE(a, b string) bool { if a <= b { return true }; return false }
+	func GE(a, b Key) bool { if a >= b { return true }; return false }
+	func NE(a, b string) bool { if a != b { return true }; return false }
+	func Value(a, b string) bool { return a >= b }
+	func Shared(a, b string) bool { le := a <= b; if le { return le }; return false }
+	func Ordered(a, b float64) bool { if a <= b || a >= b { return true }; return false }`
+	for _, raw := range []bool{false, true} {
+		m, err := (evmcompiler.Options{NoOptimization: raw}).Compile("branches.go", src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, f := range m.Functions {
+			count := make(map[evm.Opcode]int)
+			for _, ins := range f.Code {
+				count[ins.Op()]++
+			}
+			var ok bool
+			switch {
+			case f.Name == "Ordered":
+				continue
+			case f.Name == "NE":
+				ok = count[evm.OpEqStr] == 1 && (count[evm.OpEqR] > 0) == raw
+			case !raw && (f.Name == "LE" || f.Name == "GE"):
+				ok = count[evm.OpLtStr] == 1 && count[evm.OpEqStr] == 0 && count[evm.OpOr] == 0 && count[evm.OpEqR] == 0
+			default:
+				ok = count[evm.OpLtStr] == 1 && count[evm.OpEqStr] == 1 && count[evm.OpOr] == 1
+			}
+			if !ok {
+				t.Errorf("raw=%v unexpected comparison:\n%s", raw, m.DisassembleFunction(i))
+			}
+		}
+		p, err := evm.Link(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vm := evmtest.New(p)
+		var out [1]values.Value
+		for _, pair := range [][2]string{{"", ""}, {"", "x"}, {"same", "same"}, {"ab", "abc"}, {"a\xff", "a\x00"}} {
+			a, b := pair[0], pair[1]
+			args := []values.Value{values.String(a), values.String(b)}
+			for _, tc := range []struct {
+				name string
+				want bool
+			}{
+				{"LE", a <= b}, {"GE", a >= b}, {"NE", a != b},
+				{"Value", a >= b}, {"Shared", a <= b},
+			} {
+				if err := vm.Run(context.Background(), tc.name, args, out[:]); err != nil || out[0].AsBool() != tc.want {
+					t.Errorf("raw=%v %s(%q, %q) = %v, %v, want %v", raw, tc.name, a, b, out[0], err, tc.want)
+				}
+			}
+		}
+		args := []values.Value{values.Float(math.NaN()), values.Float(1)}
+		if err := vm.Run(context.Background(), "Ordered", args, out[:]); err != nil || out[0].AsBool() {
+			t.Errorf("raw=%v Ordered(NaN, 1) = %v, %v", raw, out[0], err)
+		}
+		vm.Release()
 	}
 }

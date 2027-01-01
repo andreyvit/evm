@@ -1918,7 +1918,7 @@ or `Strings`.
 | `&`, `\|`, `^`, `&^` | AND, OR, XOR. Unary complement XORs with all ones. AND-NOT uses the two operations in Mask. |
 | `<< >>` | Check a dynamic signed count. Right shift selects arithmetic or logical shift by the *left* operand's type. |
 | `!`, `==`, `!=` | Negate a boolean by comparing it to zero. Pointer equality compares P. String equality compares content; struct, array, complex and interface equality use a shape. |
-| `< > <= >=` | Pick signed, unsigned, float or string comparison. Swap operands for greater-than. Integers have a direct less-or-equal instruction. Strings and floats combine less-than and equality. Negating greater-than gives the wrong result for NaN. |
+| `< > <= >=` | Pick signed, unsigned, float or string comparison. Swap operands for greater-than. Integers have a direct less-or-equal instruction. Strings and floats combine less-than and equality for `<=` and `>=`. A branch can invert the string comparison (§6.3). NaNs rule this out for floats. |
 | Float arithmetic and conversion | Use f32 or f64 opcodes. Unary minus flips the sign bit, including on zero. Numeric conversion selects a descriptor with both widths and both numeric kinds. |
 | String `+` | Read two length/pointer pairs, reserve space for concatenation, return another pair. |
 | `&&`, `\|\|` | Branch around the right operand. Any calls on that side are conditional (§6.3). |
@@ -2014,7 +2014,7 @@ comparison only feeds a branch, the compiler keeps `eq.r` and simply swaps the
 
 ```go
 yes, no := f.edge(b, b.Succs[0]), f.edge(b, b.Succs[1])
-if neg, ok := i.Cond.(*ssa.BinOp); f.optimizing() && ok && branchUsesInequality(neg) {
+if cmp, ok := i.Cond.(*ssa.BinOp); ok && f.branchComparisonOp(cmp) != cmp.Op {
     yes, no = no, yes
 }
 ```
@@ -2024,6 +2024,11 @@ to `return 0` (PCs 7–8)—the division at PC 9 never runs. When `d != 0`, `jz`
 jumps to PC 9 to evaluate `n/d > 1`; if that succeeds, PC 12 jumps to `return
 n / d` at PC 5. Notice also the PC-relative arithmetic at PC 11: `jz r5 -5`
 lands on PC 7 because fetch has already advanced PC to 12 (`12 - 5 = 7`).
+
+The same trick works for strings. When only a branch uses the result, the
+compiler tests `b < a` for `a <= b` and `a < b` for `a >= b`. Swapping the
+targets in each case saves two instructions (`eq.str` and `or`) and a temporary
+register.
 
 Now add a back edge. A `for` loop introduces SSA **phi** values at its header
 (merging initial values from entry with updated values from the previous
